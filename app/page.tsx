@@ -238,6 +238,17 @@ export default function Home() {
     setLoaded(true);
   }, []);
 
+  // Au démarrage : si un jeton est enregistré, on charge le catalogue du
+  // site original ; dès qu'il répond (jeton opérationnel), l'appli se met
+  // en mode « Compte réel ». Sinon (jeton absent ou refusé, site
+  // injoignable) on reste en mode local, sans message d'erreur.
+  useEffect(() => {
+    if (!loaded || !siteToken || apiCatalog || apiCatalogBusy) return;
+    loadApiCatalog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, siteToken]);
+  useEffect(() => { if (apiCatalog) setRealMode(true); }, [apiCatalog]);
+
   // ---------- bouton Retour Android : navigation par historique ----------
   // Chaque changement de rubrique pousse un état dans l'historique du
   // navigateur ; le bouton Retour revient donc à la rubrique précédente
