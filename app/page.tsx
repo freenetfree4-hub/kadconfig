@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { COUNTRIES, PROTOCOL_FAMILIES, PROVIDERS, PROTOCOLS, TOTAL_COUNTRIES, TOTAL_PROVIDERS, TOTAL_SERVERS, countryByCode, protocolByKey, providerById } from "@/lib/catalog";
 import { FAQ, I18N, LANGS, t, type Lang } from "@/lib/i18n";
 import { APP_VERSION_LABEL } from "@/lib/version";
-import { daysLeft, detectConfigLink, generateAccount, uid, type ChannelMessage, type ChannelSource, type HistoryEntry, type ImportedFile, type SavedAccount, type SendEntry, type Space } from "@/lib/accounts";
+import { daysLeft, detectConfigLink, generateAccount, isRealConfigLink, uid, type ChannelMessage, type ChannelSource, type HistoryEntry, type ImportedFile, type SavedAccount, type SendEntry, type Space } from "@/lib/accounts";
 import type { ApiCatalog, ApiCountry, ApiCreateResponse, ApiServer } from "@/lib/siteApi";
 import { OOREDOO_APPS, OPEN_IN_APPS, OOREDOO_PROVIDER_NAMES, HOST_SNI_PRESETS, bestPing, checkIp, defaultProviderStatus, detectNetwork, groupTopByProtocol, pingHost, rankOoredooTests, rankOoredooTestsWithSpeed, runOoredooTests, speedByHost, testHosts, type OoredooCompare, type OoredooCompareSlot, type OoredooDataPlan, type OoredooIpCheck, type OoredooSim, type OoredooSpeed, type OoredooStatus, type OoredooTestResult, type TestTarget } from "@/lib/ooredoo";
 
@@ -706,7 +706,7 @@ export default function Home() {
         const srv = apiServers[tried[tried.length - 1]] || apiServerObj;
         const details = detailsToObj(d.result!.details);
         const texts = [...(d.result!.configs || []), ...(d.result!.payloads || []).map(payloadValue)].filter((x) => typeof x === "string" && x);
-        const link = texts.map((x) => detectConfigLink(x)).find(Boolean) || texts.find((x) => /^(vless|vmess|trojan|ss):\/\//.test(x)) || "";
+        const link = texts.map((x) => detectConfigLink(x)).find(Boolean) || texts.map((x) => x.trim()).find((x) => /^(vless|vmess|trojan|ss):\/\//.test(x) && isRealConfigLink(x)) || "";
         const configText = texts.join("\n\n") || link;
         const username = strVal(details, ["username", "user", "login"]) || (apiAutoCreds ? "" : apiUsername.trim().toLowerCase());
         const password = strVal(details, ["password", "pass"]) || (apiAutoCreds ? "" : apiPassword);

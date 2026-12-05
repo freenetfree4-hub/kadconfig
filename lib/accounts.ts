@@ -104,7 +104,21 @@ export function generateAccount(providerId: string, protocolKey: string, country
 
 export function detectConfigLink(text: string): string {
   const m = text.match(/(vless|vmess|trojan|ss):\/\/[^\s]+/);
-  return m ? m[0] : "";
+  const link = m ? m[0] : "";
+  return isRealConfigLink(link) ? link : "";
+}
+
+// Un vrai lien de config a toujours un identifiant (@), un port (:443),
+// un chemin, une requête ou un long bloc base64. Un simple nom d'hôte
+// (ex. « ss://bug.com », le SNI cité dans les instructions du site) n'est
+// PAS un lien : v2rayNG le refuse (FAILURE) et il ne faut pas le présenter
+// comme copiable.
+export function isRealConfigLink(link: string): boolean {
+  if (!link) return false;
+  const after = link.split("://")[1] || "";
+  if (!after) return false;
+  if (/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(after)) return false;
+  return true;
 }
 
 export function daysLeft(expiresAt: number): number {
