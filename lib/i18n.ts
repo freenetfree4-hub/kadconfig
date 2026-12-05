@@ -117,6 +117,15 @@ const fr: Dict = {
   ooredooNoServer: "Aucun serveur à tester pour ce choix.", ooredooTestedOn: "Testé le",
   ooredooNoHttp: "Pas de réponse HTTP (normal pour un serveur VPN)",
   ooredooSettings: "Réglages Ooredoo",
+  openIn: "Ouvrir dans",
+  openInNote: "Choisis l'appli, puis suis la consigne.",
+  openInQrInstr: "Scanne le QR avec {app}",
+  openInFileInstr: "Télécharge le fichier puis touche-le sur ton téléphone.",
+  openInCopyInstr: "Copie le lien puis colle-le dans l'appli.",
+  openInQrBtn: "Voir le QR",
+  openInManual: "Pas de lien pour ce compte : saisie manuelle dans l'appli.",
+  testApps: "Tester les applis",
+  testAppsNote: "Android n'autorise qu'une seule connexion VPN à la fois : teste une appli à la fois.",
 };
 const ar: Dict = {
   tagline: "حسابات VPN مجانية SSH وV2Ray وTrojan وShadowsocks وWireGuard وOpenVPN، بدون تسجيل.",
@@ -227,6 +236,15 @@ const ar: Dict = {
   ooredooNoServer: "لا يوجد خادم لاختباره لهذا الاختيار.", ooredooTestedOn: "تم الاختبار في",
   ooredooNoHttp: "لا يوجد رد HTTP (طبيعي لخادم VPN)",
   ooredooSettings: "إعدادات أوريدو",
+  openIn: "فتح في",
+  openInNote: "اختر التطبيق، ثم اتبع التعليمات.",
+  openInQrInstr: "امسح رمز QR باستخدام {app}",
+  openInFileInstr: "نزّل الملف ثم المسه على هاتفك.",
+  openInCopyInstr: "انسخ الرابط ثم الصقه في التطبيق.",
+  openInQrBtn: "عرض رمز QR",
+  openInManual: "لا يوجد رابط لهذا الحساب: إدخال يدوي في التطبيق.",
+  testApps: "اختبار التطبيقات",
+  testAppsNote: "أندرويد يسمح باتصال VPN واحد في كل مرة: اختبر تطبيقاً واحداً في كل مرة.",
 };
 export const I18N: Record<Lang, Dict> = { fr, ar };
 export function t(lang: Lang, key: string): string {

@@ -88,6 +88,37 @@ export const OOREDOO_APPS: OoredooApp[] = [
     qrScan: false,
     url: "https://play.google.com/store/apps/details?id=net.openvpn.openvpn",
   },
+  {
+    name: "NoobzVPN",
+    useFr: "NoobzVPN uniquement — import par lien copié",
+    useAr: "NoobzVPN فقط — استيراد عبر الرابط المنسوخ",
+    qrScan: false,
+    // Pas de lien vérifié : s'affiche sans lien (nom seulement).
+  },
+];
+
+// ---------- « Ouvrir dans » : la bonne méthode par appli ----------
+// Ordre : NPV Tunnel, Dark Tunnel, HTTP Custom, NetMod, v2rayNG,
+// NekoBox, WireGuard, OpenVPN Connect, NoobzVPN.
+// qr = la méthode QR (le QR du lien, sauf WireGuard : QR du .conf) ;
+// fileExt = téléchargement du fichier avec cette extension (contenu =
+// le texte de configuration du compte) ; copy = copier le lien.
+// .dark / .npv / .hc sont des formats propriétaires : le fichier
+// téléchargé est le texte de configuration, l'ouverture automatique
+// dans l'appli reste à tester sur le téléphone.
+export interface OpenInApp {
+  name: string; qr: boolean; fileExt?: string; copy: boolean;
+}
+export const OPEN_IN_APPS: OpenInApp[] = [
+  { name: "NPV Tunnel", qr: true, fileExt: "npv", copy: true },
+  { name: "Dark Tunnel", qr: false, fileExt: "dark", copy: true },
+  { name: "HTTP Custom", qr: false, fileExt: "hc", copy: true },
+  { name: "NetMod", qr: false, copy: true },
+  { name: "v2rayNG", qr: true, copy: true },
+  { name: "NekoBox", qr: true, copy: true },
+  { name: "WireGuard", qr: true, fileExt: "conf", copy: false },
+  { name: "OpenVPN Connect", qr: false, fileExt: "ovpn", copy: false },
+  { name: "NoobzVPN", qr: false, copy: true },
 ];
 
 // ---------- autotest ----------

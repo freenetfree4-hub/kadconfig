@@ -5,6 +5,6 @@
 //  - gros changement / refonte      -> on augmente la version majeure (ex. 1.0.0 -> 2.0.0) et BUILD repart à 1
 // La version s'affiche en bas de page et sur /api/version (avec le commit Git du déploiement).
 export const APP_NAME = "KadConfig";
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.1.0";
 export const APP_BUILD = "1";
 export const APP_VERSION_LABEL = `Version ${APP_VERSION} — Build ${APP_BUILD}`;

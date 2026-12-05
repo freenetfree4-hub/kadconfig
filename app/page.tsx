@@ -6,7 +6,7 @@ import { FAQ, I18N, LANGS, t, type Lang } from "@/lib/i18n";
 import { APP_VERSION_LABEL } from "@/lib/version";
 import { daysLeft, detectConfigLink, generateAccount, uid, type ChannelMessage, type ChannelSource, type HistoryEntry, type SavedAccount, type SendEntry, type Space } from "@/lib/accounts";
 import type { ApiCatalog, ApiCountry, ApiCreateResponse, ApiServer } from "@/lib/siteApi";
-import { OOREDOO_APPS, OOREDOO_PROVIDER_NAMES, bestPing, defaultProviderStatus, detectNetwork, pingHost, rankOoredooTests, runOoredooTests, type OoredooSim, type OoredooStatus, type OoredooTestResult, type TestTarget } from "@/lib/ooredoo";
+import { OOREDOO_APPS, OPEN_IN_APPS, OOREDOO_PROVIDER_NAMES, bestPing, defaultProviderStatus, detectNetwork, pingHost, rankOoredooTests, runOoredooTests, type OoredooSim, type OoredooStatus, type OoredooTestResult, type TestTarget } from "@/lib/ooredoo";
 
 // ---------- persistance locale (navigateur) ----------
 // Sans base de données, tout est ici. Avec Vercel Postgres, le
@@ -23,7 +23,7 @@ const K = {
   favServers: "kadconfig_fav_servers", lang: "kadconfig_lang", theme: "kadconfig_theme",
   pin: "kadconfig_pin", siteToken: "kadconfig_site_token", settings: "kadconfig_settings",
   ooredooProviders: "kadconfig_ooredoo_providers", ooredooSim: "kadconfig_ooredoo_sim",
-  ooredooTests: "kadconfig_ooredoo_tests",
+  ooredooTests: "kadconfig_ooredoo_tests", appTests: "kadconfig_app_tests",
 };
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const fmtDateTime = (ms: number) => new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -126,6 +126,9 @@ export default function Home() {
   const [ooredooProviders, setOoredooProviders] = useState<Record<string, OoredooStatus>>({});
   const [ooredooSim, setOoredooSim] = useState<OoredooSim>("");
   const [ooredooTests, setOoredooTests] = useState<OoredooTestResult[]>([]);
+  // « Tester les applis » : état marche / ne marche pas / pas testé
+  // pour chacune des 9 applis (gardé en localStorage).
+  const [appTests, setAppTests] = useState<Record<string, OoredooStatus>>({});
   const [ooredooBusy, setOoredooBusy] = useState(false);
   const [ooredooFilter, setOoredooFilter] = useState(false);
   const [ooredooAuto, setOoredooAuto] = useState<OoredooTestResult[]>([]);
@@ -166,6 +169,7 @@ export default function Home() {
     setOoredooProviders(load(K.ooredooProviders, {}));
     setOoredooSim(load(K.ooredooSim, ""));
     setOoredooTests(load(K.ooredooTests, []));
+    setAppTests(load(K.appTests, {}));
     // Espace Ooredoo pré-créé à la première ouverture (jamais sauvegardé
     // avant) : si l'utilisateur le supprime, il ne revient pas tout seul.
     const savedSpacesRaw = (() => { try { return localStorage.getItem(K.spaces); } catch { return null; } })();
@@ -242,6 +246,7 @@ export default function Home() {
   useEffect(() => { if (loaded) save(K.ooredooProviders, ooredooProviders); }, [ooredooProviders, loaded]);
   useEffect(() => { if (loaded) save(K.ooredooSim, ooredooSim); }, [ooredooSim, loaded]);
   useEffect(() => { if (loaded) save(K.ooredooTests, ooredooTests); }, [ooredooTests, loaded]);
+  useEffect(() => { if (loaded) save(K.appTests, appTests); }, [appTests, loaded]);
 
   useEffect(() => {
     if (result?.link) {
@@ -1305,6 +1310,19 @@ export default function Home() {
                     {app.url && <a href={app.url} target="_blank" rel="noreferrer">{t(lang, "ooredooInstall")} — Google Play</a>}
                   </div>
                 ))}
+                <h3>🧪 {t(lang, "testApps")}</h3>
+                <p className="note">{t(lang, "testAppsNote")}</p>
+                <div className="box">
+                  {OPEN_IN_APPS.map((app) => {
+                    const st = appTests[app.name] || "untested";
+                    return (
+                      <p key={app.name} style={{ fontSize: 14 }}>{app.name} — {st === "works" ? `✅ ${t(lang, "ooredooStatusWorks")}` : st === "fails" ? `❌ ${t(lang, "ooredooStatusFails")}` : `❓ ${t(lang, "ooredooStatusUntested")}`}
+                        {" "}<button className="small-btn" onClick={() => setAppTests((prev) => ({ ...prev, [app.name]: st === "works" ? "fails" : st === "fails" ? "untested" : "works" }))}>Changer</button>
+                      </p>
+                    );
+                  })}
+                  <p className="note">Touche « Changer » pour passer de « Pas testé » à « Marche » puis « Ne marche pas ».</p>
+                </div>
                 <h3>🕘 {t(lang, "ooredooHistory")}</h3>
                 {ooredooTests.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooTests.slice(0, 10).map((r) => (
                   <p key={r.id} className="note">{fmtDateTime(r.at)} — {r.host} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")} — {r.network === "mobile" ? t(lang, "ooredooMobile") : r.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
@@ -1622,6 +1640,15 @@ function AccountCard(props: {
   const [qr, setQr] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
   const [open, setOpen] = useState(false);
+  // QR affiché par le menu « Ouvrir dans » : celui du lien, sauf
+  // WireGuard (QR du texte .conf, généré à la demande).
+  const [openQr, setOpenQr] = useState("");
+  const [openQrFor, setOpenQrFor] = useState("");
+  const showOpenQr = (appName: string) => {
+    if (appName === "WireGuard") {
+      QRCode.toDataURL(acc.config, { width: 320, margin: 1 }).then((u) => { setOpenQr(u); setOpenQrFor(appName); }).catch(() => setOpenQr(""));
+    } else if (qr) { setOpenQr(qr); setOpenQrFor(appName); }
+  };
   useEffect(() => {
     if (acc.link && (acc.link.startsWith("vless://") || acc.link.startsWith("vmess://") || acc.link.startsWith("trojan://") || acc.link.startsWith("ss://"))) {
       QRCode.toDataURL(acc.link, { width: 320, margin: 1 }).then(setQr).catch(() => setQr(""));
@@ -1664,6 +1691,31 @@ function AccountCard(props: {
           <button className="small-btn" onClick={() => props.onSend(acc)}>{t(lang, "sendBot")}</button>
           <button className="small-btn" onClick={() => props.onDownload(`${acc.provider}-${acc.serverHost}.txt`, acc.config)}>⬇ .txt</button>
         </div>
+        <details><summary>📲 {t(lang, "openIn")}</summary>
+          <p className="note">{t(lang, "openInNote")}</p>
+          {OPEN_IN_APPS.map((app) => {
+            const ext = app.fileExt;
+            const qrOk = app.qr && (app.name === "WireGuard" ? true : !!qr);
+            const copyOk = app.copy && !!acc.link;
+            return (
+              <div key={app.name} className="box">
+                <p style={{ fontSize: 14 }}><b>{app.name}</b></p>
+                <div className="btn-row">
+                  {qrOk && <button className="small-btn" onClick={() => showOpenQr(app.name)}>📷 {t(lang, "openInQrBtn")}</button>}
+                  {ext && <button className="small-btn" onClick={() => props.onDownload(`${acc.provider}-${acc.serverHost}.${ext}`, acc.config)}>⬇ .{ext}</button>}
+                  {copyOk && <button className="small-btn" onClick={() => props.onCopy(acc.link, t(lang, "linkCopied"))}>📋 {t(lang, "copyLink")}</button>}
+                </div>
+                <p className="note">
+                  {qrOk && <>{t(lang, "openInQrInstr").replace("{app}", app.name)}<br /></>}
+                  {ext && <>{t(lang, "openInFileInstr")}<br /></>}
+                  {copyOk && <>{t(lang, "openInCopyInstr")}</>}
+                  {!qrOk && !ext && !copyOk && <>{t(lang, "openInManual")}</>}
+                </p>
+              </div>
+            );
+          })}
+          {openQr && <p><img src={openQr} alt="QR" width={160} /> <button className="small-btn" onClick={() => window.open(openQr, "_blank")}>{t(lang, "qrFull")}</button><br /><span className="note">{t(lang, "openInQrInstr").replace("{app}", openQrFor)}</span></p>}
+        </details>
         <details><summary>🧪 {t(lang, "guidePhone")}</summary>
           <ol className="note">
             <li>Ouvre NPV Tunnel sur ton téléphone (ou v2rayNG / NekoBox).</li>
