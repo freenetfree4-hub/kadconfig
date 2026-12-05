@@ -412,6 +412,16 @@ export default function Home() {
     a.href = URL.createObjectURL(new Blob([content], { type: mime }));
     a.download = name; a.click(); URL.revokeObjectURL(a.href);
   }
+  // (7) Ouvrir un .dark dans Dark Tunnel : dans l'APK, le pont natif
+  // KadBridge ouvre le fichier directement (ACTION_VIEW, via FileProvider)
+  // ; sinon (navigateur) re-téléchargement classique.
+  function openDarkInApp(f: ImportedFile) {
+    const bridge = (window as unknown as { KadBridge?: { openDarkFile: (b64: string, name: string) => void } }).KadBridge;
+    if (bridge) {
+      try { bridge.openDarkFile(btoa(f.content), f.fileName); return; } catch { /* repli téléchargement */ }
+    }
+    download(f.fileName, f.content, "application/octet-stream");
+  }
   function exportAccounts(list: SavedAccount[], base: string) {
     const txt = list.map((a) => `${a.provider} — ${a.protocol}\n${a.country} • ${a.serverHost}:${a.port}\nUtilisateur : ${a.username}\nMot de passe : ${a.password}\nExpire le : ${fmtDate(a.expiresAt)}\nLien : ${a.link || "(pas de lien, saisie manuelle)"}\nNote : ${a.note || "-"}\n`).join("\n---\n");
     download(`${base}.txt`, txt);
@@ -1889,7 +1899,7 @@ export default function Home() {
                       <p className="note">{f.fileName} — {fmtDate(f.createdAt)}</p>
                       <div className="btn-row">
                         <button className="small-btn" onClick={() => download(f.fileName, f.content, "application/octet-stream")}>⬇ {t(lang, "importFilesDownload")}</button>
-                        {f.ext === "dark" && <button className="small-btn" onClick={() => download(f.fileName, f.content, "application/octet-stream")}>📲 {t(lang, "importFilesOpenDark")}</button>}
+                        {f.ext === "dark" && <button className="small-btn" onClick={() => openDarkInApp(f)}>📲 {t(lang, "importFilesOpenDark")}</button>}
                         <button className="small-btn" onClick={() => { if (confirm(`${t(lang, "importFilesDelete")} « ${f.name} » ?`)) setImportedFiles((prev) => prev.filter((x) => x.id !== f.id)); }}>🗑 {t(lang, "delete")}</button>
                       </div>
                     </div>
