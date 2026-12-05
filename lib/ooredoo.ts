@@ -310,18 +310,28 @@ export function groupTopByProtocol(results: OoredooTestResult[], speeds?: Map<st
 // Vérification de l'IP publique (service public ipapi.co, sans clé).
 // Renvoie null si le service ne répond pas : l'appelant affiche alors
 // un message clair au lieu d'inventer une IP.
+// Vérification de l'IP publique : ipapi.co d'abord, puis ipwho.is en
+// secours (ipapi.co limite son offre gratuite : 429 RateLimited, même en
+// WiFi — ce n'est pas la connexion qui est en cause). Les deux services
+// sont publics, sans clé, en HTTPS avec CORS.
 export async function checkIp(timeoutMs = 8000): Promise<{ ip: string; country: string; city: string } | null> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch("https://ipapi.co/json/", { signal: ctrl.signal, cache: "no-store" });
-    if (!res.ok) return null;
-    const d = await res.json();
-    if (typeof d?.ip !== "string") return null;
-    return {
-      ip: d.ip,
-      country: typeof d?.country_name === "string" ? d.country_name : "",
-      city: typeof d?.city === "string" ? d.city : "",
-    };
-  } catch { return null; } finally { clearTimeout(timer); }
+  const attempt = async (url: string, ms: number): Promise<{ ip: string; country: string; city: string } | null> => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+      if (!res.ok) return null;
+      const d = await res.json();
+      if (typeof d?.ip !== "string") return null;
+      if (d.success === false) return null;
+      return {
+        ip: d.ip,
+        country: typeof d?.country_name === "string" ? d.country_name : typeof d?.country === "string" ? d.country : "",
+        city: typeof d?.city === "string" ? d.city : "",
+      };
+    } catch { return null; } finally { clearTimeout(timer); }
+  };
+  return (await attempt("https://ipapi.co/json/", 6000))
+    || (await attempt("https://ipwho.is/", 6000))
+    || null;
 }
