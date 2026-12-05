@@ -1,0 +1,173 @@
+/* KadConfig — 1.0.0 Build 1 : bandeau d'expiration discret en bas de « Mes comptes »,
+   Build retiré de l'en-tête, caractères réduits sur téléphone (max-width 640 px).
+   Base 15 px, titres 17 px, secondaire 13 px. En-tête 52 px, état 28 px,
+   navigation en bas 56 px. Le fixe en haut ne dépasse plus ~80 px. */
+:root { --bg: #0b1020; --panel: #151b33; --panel2: #1c2447; --text: #eef1ff; --muted: #aab3d6; --accent: #2563eb; --accent2: #3b82f6; --danger: #f87171; --warn: #fbbf24; --ok: #34d399; --border: #2a3358; --nav-h: 56px; }
+[data-theme="light"] { --bg: #f2f4fb; --panel: #ffffff; --panel2: #eef1fb; --text: #141a33; --muted: #5a6486; --border: #d5dae9; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
+.app { min-height: 100vh; }
+.wrap { max-width: 960px; margin: 0 auto; padding: 12px 12px calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px); }
+
+/* ---------- En-tête compact : 52 px, une seule ligne ---------- */
+.top { position: sticky; top: 0; z-index: 30; height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: linear-gradient(90deg, #1e3a8a, #2563eb); color: #fff; }
+.top h1 { margin: 0; font-size: 17px; font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kad { font-size: 13px; color: #bfdbfe; font-weight: 400; }
+.tag, .counts { display: none; }
+.topBtns { display: flex; gap: 6px; align-items: center; flex: none; }
+.topBtns select { width: auto; margin: 0; padding: 0 4px; height: 34px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 8px; font-size: 13px; }
+.topBtns select option { color: #141a33; }
+.iconBtn { width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); border-radius: 8px; color: #fff; padding: 0; }
+
+/* ---------- Barre d'état : 28 px, une seule ligne ---------- */
+.statusBar { height: 28px; display: flex; gap: 10px; align-items: center; padding: 0 12px; background: var(--panel); color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+.statusBar .dotOn { color: var(--ok); font-weight: 700; }
+.statusBar .dotOff { color: var(--danger); font-weight: 700; }
+.statusBar .right { margin-left: auto; }
+
+/* ---------- Navigation en bas : 56 px, 5 rubriques ---------- */
+.tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 960px; height: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--panel); border-top: 1px solid var(--border); display: flex; z-index: 40; }
+.tab { flex: 1; background: none; border: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 0 2px; position: relative; font-size: 11px; }
+.tab .ico { font-size: 20px; line-height: 1.1; }
+.tab.active { color: var(--accent); font-weight: 700; }
+.tab .badge { position: absolute; top: 4px; left: calc(50% + 2px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--warn); color: #231a00; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.nav { display: none; }
+
+/* ---------- Base : boutons, champs, titres ---------- */
+button, select, input { font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); cursor: pointer; font-size: 15px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+input, select { width: 100%; margin: 6px 0 10px; min-height: 44px; }
+button.primary, .primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #ffffff; border: none; font-weight: 700; padding: 12px 20px; }
+h2 { font-size: 17px; margin: 8px 0 4px; }
+h3 { font-size: 15px; margin: 14px 0 6px; }
+label { font-weight: 600; display: block; margin-top: 10px; font-size: 13px; color: var(--muted); }
+p { margin: 6px 0; }
+a { color: var(--accent); }
+details { margin: 8px 0; }
+summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+
+/* ---------- Pastilles (chips) : 34 px, une ligne qui défile ---------- */
+.chip-row { display: flex; gap: 8px; padding: 2px 0 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chip-row::-webkit-scrollbar { display: none; }
+.chip { flex: none; height: 34px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); color: var(--text); font-size: 13px; white-space: nowrap; margin: 0; }
+.chip.active { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 700; }
+.field-label { font-size: 13px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+.select-wrap select { margin: 0; }
+
+/* ---------- Bouton principal collé en bas (création) ---------- */
+.cta-sticky { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 10px); padding: 10px 0 0; z-index: 20; }
+.cta { width: 100%; height: 48px; border: none; border-radius: 12px; background: linear-gradient(90deg, #2563eb, #3b82f6); color: #fff; font-size: 16px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.45); padding: 0; }
+.cta:disabled { opacity: .5; }
+
+/* ---------- Boîtes, lignes, grilles ---------- */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.cardBtn { text-align: start; display: flex; flex-direction: column; gap: 2px; }
+.cardBtn span { font-size: 12px; color: var(--muted); }
+.cardBtn.active { background: var(--accent); color: #ffffff; border-color: var(--accent); font-weight: 700; }
+.cardBtn.active span { color: #dbeafe; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; align-items: center; }
+.row button, .row input { width: auto; margin: 0; }
+.row input { flex: 1; min-width: 140px; }
+.box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 10px 0; }
+/* Carte de résultat après création : bordure verte pour la distinguer. */
+.result { border-color: var(--ok); }
+.warn { background: none; color: var(--muted); padding: 0 16px; font-size: 11px; line-height: 1.5; text-align: center; margin: 4px 12px calc(var(--nav-h) + 12px); }
+[data-theme="light"] .warn { background: none; color: var(--muted); }
+/* Bandeau d'expiration discret, en bas de « Mes comptes » : fond neutre, 12 px, pas de gras. */
+.alert { background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 10px; font-weight: 400; font-size: 12px; margin: 10px 0; }
+.note { font-size: 13px; }
+.muted { color: var(--muted); }
+.toast { position: fixed; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--accent); color: var(--text); padding: 10px 16px; border-radius: 12px; z-index: 50; max-width: 90vw; font-size: 14px; }
+
+/* ---------- Cartes de compte : repliées ~90 px, dépliage au toucher ---------- */
+.accCard, .msgCard { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 8px 0; }
+.accCard { cursor: pointer; }
+.accCard .card-top { display: flex; align-items: center; gap: 8px; }
+.accCard .card-top .name { font-size: 15px; font-weight: 700; flex: 1; }
+.accCard .card-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.accCard .acct-mid { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+.accCard .acct-mid .btn-row { flex: 1; }
+.qr-mini { width: 56px; height: 56px; flex: none; border-radius: 6px; background: #fff; padding: 2px; }
+.noqr-note { font-size: 13px; color: var(--muted); flex: 1; }
+.accCard .acct-details { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.accCard.open .acct-details { display: block; }
+.accCard .detail-line { font-size: 13px; line-height: 1.8; }
+.accCard .detail-line b { color: var(--muted); font-weight: 600; }
+.pill { flex: none; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.pill.green { background: rgba(52,211,153,.16); color: var(--ok); border: 1px solid rgba(52,211,153,.45); }
+.pill.yellow { background: rgba(251,191,36,.14); color: var(--warn); border: 1px solid rgba(251,191,36,.45); }
+.pill.red { background: rgba(248,113,113,.14); color: var(--danger); border: 1px solid rgba(248,113,113,.45); }
+.small-btn { min-height: 36px; padding: 6px 12px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--border); color: var(--text); font-size: 13px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.show-btn { min-height: 32px; margin-left: 8px; padding: 2px 10px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--border); color: var(--accent); font-size: 12px; }
+.warn-line { font-size: 13px; color: var(--warn); margin-top: 4px; }
+.hint { font-size: 12px; color: var(--muted); text-align: center; padding: 14px 20px 0; line-height: 1.6; margin: 0; }
+
+/* ---------- Messages du Canal : style conversation ---------- */
+.sideMenu { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.sideMenu button { text-align: start; }
+.spaceRow { display: flex; gap: 4px; }
+.spaceRow button:first-child { flex: 1; }
+.badge { background: var(--warn); color: #111; border-radius: 8px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
+.heart { font-size: 20px; background: none; border: none; padding: 0 4px; }
+.msg { display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); cursor: pointer; align-items: flex-start; }
+.msg .dot { width: 8px; height: 8px; border-radius: 50%; background: #3b82f6; flex: none; margin-top: 15px; visibility: hidden; }
+.msg.unread .dot { visibility: visible; }
+.avatar { width: 38px; height: 38px; flex: none; border-radius: 50%; background: var(--panel2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: var(--accent); }
+.msg-body { flex: 1; min-width: 0; }
+.msg-top { display: flex; align-items: baseline; gap: 8px; }
+.msg-src { font-size: 14px; }
+.msg.unread .msg-src { font-weight: 700; }
+.msg-time { font-size: 12px; color: var(--muted); margin-left: auto; flex: none; }
+.msg-text { font-size: 14px; line-height: 1.5; margin-top: 3px; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.msg.open .msg-text { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.link-pill { display: inline-flex; align-items: center; min-height: 32px; margin-top: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.45); color: var(--accent); font-size: 12px; font-weight: 600; }
+.load-more-wrap { padding: 12px 0 0; }
+.load-more { width: 100%; height: 40px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border); color: var(--text); font-size: 14px; }
+.msg-note { font-size: 12px; color: var(--muted); padding: 2px 0 6px; margin: 0; line-height: 1.5; }
+
+/* ---------- Modales, pied de page ---------- */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
+.modalBox { background: var(--panel); border-radius: 16px; padding: 20px; max-width: 700px; width: 100%; text-align: center; max-height: 88vh; overflow-y: auto; }
+.modalBox img { max-width: 100%; }
+.diag-pre { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; max-height: 55vh; overflow-y: auto; margin: 12px 0; }
+.foot { text-align: center; color: var(--muted); padding: 20px 12px 8px; font-size: 12px; line-height: 1.7; }
+.foot button { font-size: 13px; }
+.fileBtn { display: inline-block; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel2); cursor: pointer; }
+.subnav { display: flex; gap: 8px; margin: 8px 0; }
+.subnav button { flex: 1; }
+
+/* ---------- Téléphone uniquement (max-width 640 px) : caractères plus petits ----------
+   Le desktop garde ses tailles. Base 14 px, titres de page 16 px,
+   textes secondaires 12 px, petits textes 11 px, marges/paddings réduits. */
+@media (max-width: 640px) {
+  body { font-size: 14px; }
+  .wrap { padding: 10px 10px calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); }
+  .top { height: 48px; padding: 0 10px; }
+  .top h1 { font-size: 16px; }
+  .statusBar { font-size: 11px; height: 26px; padding: 0 10px; }
+  h2 { font-size: 16px; }
+  h3 { font-size: 14px; }
+  button, select, input { font-size: 14px; }
+  .cta { font-size: 15px; height: 46px; }
+  .chip { font-size: 12px; height: 32px; padding: 0 12px; }
+  label, .field-label { font-size: 12px; }
+  .note { font-size: 12px; }
+  .accCard .card-top .name { font-size: 14px; }
+  .accCard .card-sub, .accCard .detail-line { font-size: 12px; }
+  .msg-src { font-size: 13px; }
+  .msg-text { font-size: 12px; }
+  .msg-time { font-size: 11px; }
+  .msg-note, .hint { font-size: 11px; }
+  .warn, .alert { font-size: 11px; }
+  .foot { font-size: 11px; padding: 16px 10px 6px; }
+  .foot button { font-size: 12px; }
+  .small-btn { font-size: 12px; min-height: 34px; }
+  .pill { font-size: 11px; }
+  .warn-line { font-size: 12px; }
+  .diag-pre { font-size: 12px; }
+  summary { font-size: 13px; }
+  .box, .accCard, .msgCard { padding: 10px; margin: 8px 0; }
+  .modalBox { padding: 16px; }
+}
