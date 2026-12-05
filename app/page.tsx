@@ -407,9 +407,9 @@ export default function Home() {
     try { await navigator.clipboard.writeText(text); say(msg); }
     catch { say("Copie impossible : sélectionne le texte à la main."); }
   }
-  function download(name: string, content: string) {
+  function download(name: string, content: string, mime = "text/plain;charset=utf-8") {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+    a.href = URL.createObjectURL(new Blob([content], { type: mime }));
     a.download = name; a.click(); URL.revokeObjectURL(a.href);
   }
   function exportAccounts(list: SavedAccount[], base: string) {
@@ -929,7 +929,7 @@ export default function Home() {
     const works = accounts.filter((a) => a.worksOnOoredoo);
     if (works.length === 0 && importedFiles.length === 0) { say(t(lang, "ooredooExportEmpty")); return; }
     if (works.length > 0) exportOoredooList(true);
-    for (const f of importedFiles) download(f.fileName, f.content);
+    for (const f of importedFiles) download(f.fileName, f.content, "application/octet-stream");
     say(t(lang, "exportFullDone"));
   }
   // (4 + 11) Réglage optimal automatique : teste chaque host de la liste
@@ -1888,8 +1888,8 @@ export default function Home() {
                       <p style={{ fontSize: 14 }}><b>{f.name}</b> — .{f.ext} <span className="pill green">🌐 {t(lang, "internetConfig")}</span></p>
                       <p className="note">{f.fileName} — {fmtDate(f.createdAt)}</p>
                       <div className="btn-row">
-                        <button className="small-btn" onClick={() => download(f.fileName, f.content)}>⬇ {t(lang, "importFilesDownload")}</button>
-                        {f.ext === "dark" && <button className="small-btn" onClick={() => download(f.fileName, f.content)}>📲 {t(lang, "importFilesOpenDark")}</button>}
+                        <button className="small-btn" onClick={() => download(f.fileName, f.content, "application/octet-stream")}>⬇ {t(lang, "importFilesDownload")}</button>
+                        {f.ext === "dark" && <button className="small-btn" onClick={() => download(f.fileName, f.content, "application/octet-stream")}>📲 {t(lang, "importFilesOpenDark")}</button>}
                         <button className="small-btn" onClick={() => { if (confirm(`${t(lang, "importFilesDelete")} « ${f.name} » ?`)) setImportedFiles((prev) => prev.filter((x) => x.id !== f.id)); }}>🗑 {t(lang, "delete")}</button>
                       </div>
                     </div>
