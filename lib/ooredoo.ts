@@ -209,3 +209,59 @@ export function rankOoredooTests(results: OoredooTestResult[]): OoredooTestResul
 export function fmtPing(ms: number | null): string {
   return ms === null ? "—" : `${ms} ms`;
 }
+
+// ---------- 1.2.0 : améliorations Ooredoo ----------
+
+// Vitesse réelle mesurée par l'utilisateur (après connexion dans
+// l'appli tunnel) : l'appli web ne peut pas mesurer la vitesse du
+// VPN elle-même, l'utilisateur note ici ce que fast.com lui donne.
+export interface OoredooSpeed { id: string; at: number; mbps: number; network: OoredooNetwork; }
+// Comparaison WiFi / données mobiles : le même serveur testé sur les
+// deux réseaux (l'utilisateur change de réseau entre les deux tests).
+export interface OoredooCompareSlot { at: number; pingMs: number | null; host: string; }
+export interface OoredooCompare { host: string; wifi: OoredooCompareSlot | null; mobile: OoredooCompareSlot | null; }
+// Dernier contrôle d'IP : l'IP affichée est celle que voit Internet.
+// Si le VPN est actif, c'est l'IP du serveur VPN ; sinon celle d'Ooredoo.
+// L'IP n'est jamais envoyée nulle part, ni mise dans l'autodiagnostic.
+export interface OoredooIpCheck { at: number; ip: string; country: string; city: string; network: OoredooNetwork; }
+
+// Famille du protocole d'un résultat (le libellé porte la famille :
+// « V2Ray VLESS », « Trojan », « SSH Tunnel »…).
+function protoFamilyOf(label: string): "vless" | "trojan" | "ssh" | null {
+  const l = (label || "").toLowerCase();
+  if (l.includes("vless")) return "vless";
+  if (l.includes("trojan")) return "trojan";
+  if (l.includes("ssh")) return "ssh";
+  return null;
+}
+
+// Top 3 par protocole (VLESS, Trojan, SSH) d'après les derniers tests.
+export interface TopByProtocol { vless: OoredooTestResult[]; trojan: OoredooTestResult[]; ssh: OoredooTestResult[]; }
+export function groupTopByProtocol(results: OoredooTestResult[]): TopByProtocol {
+  const ranked = rankOoredooTests(results);
+  const out: TopByProtocol = { vless: [], trojan: [], ssh: [] };
+  for (const r of ranked) {
+    const f = protoFamilyOf(r.protocol);
+    if (f && out[f].length < 3) out[f].push(r);
+  }
+  return out;
+}
+
+// Vérification de l'IP publique (service public ipapi.co, sans clé).
+// Renvoie null si le service ne répond pas : l'appelant affiche alors
+// un message clair au lieu d'inventer une IP.
+export async function checkIp(timeoutMs = 8000): Promise<{ ip: string; country: string; city: string } | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch("https://ipapi.co/json/", { signal: ctrl.signal, cache: "no-store" });
+    if (!res.ok) return null;
+    const d = await res.json();
+    if (typeof d?.ip !== "string") return null;
+    return {
+      ip: d.ip,
+      country: typeof d?.country_name === "string" ? d.country_name : "",
+      city: typeof d?.city === "string" ? d.city : "",
+    };
+  } catch { return null; } finally { clearTimeout(timer); }
+}

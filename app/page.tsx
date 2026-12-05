@@ -6,7 +6,7 @@ import { FAQ, I18N, LANGS, t, type Lang } from "@/lib/i18n";
 import { APP_VERSION_LABEL } from "@/lib/version";
 import { daysLeft, detectConfigLink, generateAccount, uid, type ChannelMessage, type ChannelSource, type HistoryEntry, type SavedAccount, type SendEntry, type Space } from "@/lib/accounts";
 import type { ApiCatalog, ApiCountry, ApiCreateResponse, ApiServer } from "@/lib/siteApi";
-import { OOREDOO_APPS, OPEN_IN_APPS, OOREDOO_PROVIDER_NAMES, bestPing, defaultProviderStatus, detectNetwork, pingHost, rankOoredooTests, runOoredooTests, type OoredooSim, type OoredooStatus, type OoredooTestResult, type TestTarget } from "@/lib/ooredoo";
+import { OOREDOO_APPS, OPEN_IN_APPS, OOREDOO_PROVIDER_NAMES, bestPing, checkIp, defaultProviderStatus, detectNetwork, groupTopByProtocol, pingHost, rankOoredooTests, runOoredooTests, type OoredooCompare, type OoredooCompareSlot, type OoredooIpCheck, type OoredooSim, type OoredooSpeed, type OoredooStatus, type OoredooTestResult, type TestTarget } from "@/lib/ooredoo";
 
 // ---------- persistance locale (navigateur) ----------
 // Sans base de données, tout est ici. Avec Vercel Postgres, le
@@ -24,6 +24,8 @@ const K = {
   pin: "kadconfig_pin", siteToken: "kadconfig_site_token", settings: "kadconfig_settings",
   ooredooProviders: "kadconfig_ooredoo_providers", ooredooSim: "kadconfig_ooredoo_sim",
   ooredooTests: "kadconfig_ooredoo_tests", appTests: "kadconfig_app_tests",
+  ooredooSpeeds: "kadconfig_ooredoo_speeds", ooredooCompare: "kadconfig_ooredoo_compare",
+  ooredooIp: "kadconfig_ooredoo_ip", ooredooApnChecks: "kadconfig_ooredoo_apn_checks",
 };
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const fmtDateTime = (ms: number) => new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -148,6 +150,29 @@ export default function Home() {
   const [ooredooManual, setOoredooManual] = useState<OoredooTestResult[]>([]);
   const ooredooRunRef = useRef(0);
 
+  // --- 1.2.0 : améliorations Ooredoo ---
+  const [allTestCountry, setAllTestCountry] = useState("FR");
+  const [ooredooAll, setOoredooAll] = useState<OoredooTestResult[]>([]);
+  const [allBusy, setAllBusy] = useState(false);
+  const [ooredooSpeeds, setOoredooSpeeds] = useState<OoredooSpeed[]>([]);
+  const [speedInput, setSpeedInput] = useState("");
+  const [ooredooCompare, setOoredooCompare] = useState<OoredooCompare>({ host: "", wifi: null, mobile: null });
+  const [compareBusy, setCompareBusy] = useState<"wifi" | "mobile" | "">("");
+  const [ooredooIp, setOoredooIp] = useState<OoredooIpCheck | null>(null);
+  const [ipBusy, setIpBusy] = useState(false);
+  const [ipError, setIpError] = useState("");
+  const [apnChecks, setApnChecks] = useState<Record<number, boolean>>({});
+  // Assistant Ooredoo : guide une question à la fois.
+  type OoAsstStep = "test" | "apn" | "phone" | "mark" | "done";
+  const [ooAsstOpen, setOoAsstOpen] = useState(false);
+  const [ooAsstStep, setOoAsstStep] = useState<OoAsstStep>("test");
+  const [ooAsstMsg, setOoAsstMsg] = useState("");
+  // Bouton Assistant général (flottant, visible sur toutes les pages).
+  type GenTrack = "create" | "source" | "apps" | "ooredoo" | "reminders";
+  const [genAsstOpen, setGenAsstOpen] = useState(false);
+  const [genAsstTrack, setGenAsstTrack] = useState<GenTrack | null>(null);
+  const [genAsstStep, setGenAsstStep] = useState(0);
+
   // --- autodiagnostic ---
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagText, setDiagText] = useState("");
@@ -185,6 +210,10 @@ export default function Home() {
     setOoredooSim(load(K.ooredooSim, ""));
     setOoredooTests(load(K.ooredooTests, []));
     setAppTests(load(K.appTests, {}));
+    setOoredooSpeeds(load(K.ooredooSpeeds, []));
+    setOoredooCompare(load(K.ooredooCompare, { host: "", wifi: null, mobile: null }));
+    setOoredooIp(load(K.ooredooIp, null));
+    setApnChecks(load(K.ooredooApnChecks, {}));
     // Espace Ooredoo pré-créé à la première ouverture (jamais sauvegardé
     // avant) : si l'utilisateur le supprime, il ne revient pas tout seul.
     const savedSpacesRaw = (() => { try { return localStorage.getItem(K.spaces); } catch { return null; } })();
@@ -262,6 +291,10 @@ export default function Home() {
   useEffect(() => { if (loaded) save(K.ooredooSim, ooredooSim); }, [ooredooSim, loaded]);
   useEffect(() => { if (loaded) save(K.ooredooTests, ooredooTests); }, [ooredooTests, loaded]);
   useEffect(() => { if (loaded) save(K.appTests, appTests); }, [appTests, loaded]);
+  useEffect(() => { if (loaded) save(K.ooredooSpeeds, ooredooSpeeds); }, [ooredooSpeeds, loaded]);
+  useEffect(() => { if (loaded) save(K.ooredooCompare, ooredooCompare); }, [ooredooCompare, loaded]);
+  useEffect(() => { if (loaded) save(K.ooredooIp, ooredooIp); }, [ooredooIp, loaded]);
+  useEffect(() => { if (loaded) save(K.ooredooApnChecks, apnChecks); }, [apnChecks, loaded]);
 
   useEffect(() => {
     if (result?.link) {
@@ -725,6 +758,101 @@ export default function Home() {
     if (best) say(`${t(lang, "ooredooBestOne")} : ${best.host} — ${bestPing(best) !== null ? `${bestPing(best)} ms` : t(lang, "ooredooNoHttp")}`);
   }
 
+  // ---------- 1.2.0 : améliorations Ooredoo ----------
+  // (1) « Tout tester » : tous les serveurs du pays choisi, tous
+  // fournisseurs confondus (12 maximum), classés du meilleur au pire.
+  async function runOoredooAll() {
+    if (allBusy) return;
+    const seen = new Set<string>();
+    const targets: TestTarget[] = [];
+    for (const p of PROVIDERS) {
+      for (const sv of p.servers) {
+        if (sv.cc !== allTestCountry) continue;
+        if (seen.has(sv.host)) continue;
+        seen.add(sv.host);
+        const proto = p.protocols.map((k) => protocolByKey(k)?.label || k)[0] || "";
+        targets.push({ host: sv.host, provider: p.name, country: countryByCode(sv.cc)?.name || sv.cc, protocol: proto });
+        if (targets.length >= 12) break;
+      }
+      if (targets.length >= 12) break;
+    }
+    if (targets.length === 0) { say(t(lang, "ooredooNoServer")); return; }
+    setAllBusy(true);
+    const res = await runOoredooTests(targets);
+    setOoredooAll(res);
+    recordOoredooTests(res);
+    setAllBusy(false);
+    const best = rankOoredooTests(res)[0];
+    if (best) say(`${t(lang, "ooredooBestOne")} : ${best.host} — ${bestPing(best) !== null ? `${bestPing(best)} ms` : t(lang, "ooredooNoHttp")}`);
+  }
+  // (6) Vérifier que le VPN marche vraiment : IP publique actuelle.
+  async function checkMyIp() {
+    if (ipBusy) return;
+    setIpBusy(true); setIpError("");
+    const r = await checkIp();
+    if (!r) setIpError(t(lang, "ooredooIpFail"));
+    else setOoredooIp({ at: Date.now(), ip: r.ip, country: r.country, city: r.city, network: detectNetwork() });
+    setIpBusy(false);
+  }
+  // (5) Enregistrer une vitesse mesurée dans l'appli tunnel (fast.com).
+  function saveSpeed() {
+    const v = parseFloat(speedInput.replace(",", "."));
+    if (!v || v <= 0) { say(t(lang, "ooredooSpeedBad")); return; }
+    setOoredooSpeeds((prev) => [{ id: `${Date.now()}`, at: Date.now(), mbps: v, network: detectNetwork() }, ...prev].slice(0, 20));
+    setSpeedInput("");
+    say(t(lang, "ooredooSpeedSaved"));
+  }
+  // (8) Comparer WiFi et Ooredoo : le même serveur, deux réseaux.
+  async function compareTest(which: "wifi" | "mobile") {
+    const host = ooredooServers[0]?.host || "";
+    if (!host || compareBusy) return;
+    setCompareBusy(which);
+    const r = await pingHost(host);
+    const slot: OoredooCompareSlot = { at: Date.now(), pingMs: r.pingMs, host };
+    setOoredooCompare((prev) => ({ host, wifi: which === "wifi" ? slot : prev.wifi, mobile: which === "mobile" ? slot : prev.mobile }));
+    setCompareBusy("");
+    say(r.pingMs !== null ? `${host} : ${r.pingMs} ms` : `${host} : ${t(lang, "ooredooNoHttp")}`);
+  }
+  // (10) Exporter la liste Ooredoo (.txt) : serveurs et comptes qui
+  // marchent, sans jamais le mot de passe ni le lien de configuration.
+  function exportOoredooList() {
+    const works = accounts.filter((a) => a.worksOnOoredoo);
+    if (works.length === 0) { say(t(lang, "ooredooExportEmpty")); return; }
+    const lines: string[] = [];
+    lines.push("KadConfig — Ooredoo");
+    lines.push(`Exporté le ${fmtDateTime(Date.now())}`);
+    lines.push("");
+    lines.push(`${t(lang, "ooredooAccounts")} (${works.length}) :`);
+    for (const a of works) {
+      const test = ooredooTestByHost.get(a.serverHost);
+      lines.push(`- ${a.provider} — ${a.protocol} — ${a.country} — ${a.serverHost}:${a.port} — ${t(lang, "expires")} ${fmtDate(a.expiresAt)}${test && bestPing(test) !== null ? ` — ping ${bestPing(test)} ms` : ""}`);
+    }
+    lines.push("");
+    lines.push(`${t(lang, "ooredooServers")} :`);
+    for (const sv of ooredooServers) lines.push(`- ${sv.host} — ${sv.country} • ${sv.protocol} (${sv.provider})`);
+    const best = ooredooManualBest[0] || ooredooAutoBest;
+    if (best) { lines.push(""); lines.push(`${t(lang, "ooredooBestOne")} : ${best.host} — ${best.country} • ${best.protocol}`); }
+    download("kadconfig-ooredoo.txt", lines.join("\n"));
+    say(t(lang, "ooredooExportDone"));
+  }
+  // (11) Assistant Ooredoo : une question à la fois.
+  const ooAsstReset = () => { setOoAsstStep("test"); setOoAsstMsg(""); };
+  async function ooAsstTest() {
+    const flagged = accounts.filter((a) => a.worksOnOoredoo);
+    if (flagged.length === 0) { setOoAsstMsg(t(lang, "ooredooNoServer")); return; }
+    setOoAsstMsg("");
+    await runOoredooManual();
+    setOoAsstMsg(t(lang, "ooredooAsstTested"));
+    setOoAsstStep("apn");
+  }
+  function ooAsstMark() {
+    const best = rankOoredooTests(ooredooManual)[0] || ooredooAutoBest;
+    if (!best) { setOoAsstStep("done"); return; }
+    for (const a of accounts.filter((x) => x.serverHost === best.host)) patchAccount(a.id, { worksOnOoredoo: true });
+    setOoAsstMsg(t(lang, "ooredooAsstMarked"));
+    setOoAsstStep("done");
+  }
+
   async function sendViaBot(acc: SavedAccount) {
     const text = `🔐 KadConfig — Nouveau compte\n\nFournisseur : ${acc.provider}\nProtocole : ${acc.protocol}\nPays : ${acc.country}\nServeur : ${acc.serverHost}:${acc.port}\nUtilisateur : ${acc.username}\nMot de passe : ${acc.password}\nExpire le : ${fmtDate(acc.expiresAt)}\n\nLien : ${acc.link || "(saisie manuelle)"}`;
     try {
@@ -835,6 +963,52 @@ export default function Home() {
   const expiring = accounts.filter((a) => !a.archived && daysLeft(a.expiresAt) <= 3);
   const ooredooAutoBest = rankOoredooTests(ooredooAuto)[0];
   const ooredooManualBest = rankOoredooTests(ooredooManual).slice(0, 3);
+  // 1.2.0 : meilleurs par protocole (d'après les derniers tests :
+  // manuel, automatique du pays choisi, « Tout tester »).
+  const ooredooTopProto = useMemo(() => {
+    const seen = new Set<string>();
+    const all: OoredooTestResult[] = [];
+    for (const r of [...ooredooManual, ...ooredooAuto, ...ooredooAll]) {
+      if (!seen.has(r.host)) { seen.add(r.host); all.push(r); }
+    }
+    return groupTopByProtocol(all);
+  }, [ooredooManual, ooredooAuto, ooredooAll]);
+  // 1.2.0 : statut en direct du site original (quand il est chargé).
+  const ooredooLiveByHost = useMemo(() => {
+    const m = new Map<string, { online?: boolean; full?: boolean; slots?: number | null; ping?: number | null }>();
+    for (const sv of apiServers) {
+      const host = sv.host || sv.name || sv.slug || "";
+      if (host) m.set(host, { online: sv.online, full: sv.full, slots: typeof sv.slots === "number" ? sv.slots : typeof sv.accounts === "number" ? sv.accounts : null, ping: typeof sv.ping === "number" ? sv.ping : null });
+    }
+    return m;
+  }, [apiServers]);
+  // 1.2.0 : carte Ooredoo (page Créer) — meilleur serveur du moment,
+  // comptes qui marchent, prochain compte qui expire.
+  const ooredooBestNow = ooredooManualBest[0] || ooredooAutoBest || (ooredooTests.length > 0 ? rankOoredooTests(ooredooTests)[0] : undefined);
+  const ooredooWorksCount = accounts.filter((a) => a.worksOnOoredoo).length;
+  const ooredooNextExpiry = useMemo(() => {
+    const list = accounts.filter((a) => a.worksOnOoredoo && !a.archived).sort((x, y) => x.expiresAt - y.expiresAt);
+    return list[0] || null;
+  }, [accounts]);
+  // 1.2.0 : historique groupé par serveur (dernier test + nombre).
+  const historyByServer = useMemo(() => {
+    const counts = new Map<string, number>();
+    const last = new Map<string, OoredooTestResult>();
+    for (const r of ooredooTests) {
+      counts.set(r.host, (counts.get(r.host) || 0) + 1);
+      if (!last.has(r.host)) last.set(r.host, r);
+    }
+    return [...last.entries()].slice(0, 8).map(([host, r]) => ({ host, count: counts.get(host) || 0, last: r }));
+  }, [ooredooTests]);
+  // Bouton Assistant général : pistes d'aide, une par une.
+  const GEN_TRACKS: { id: GenTrack; labelKey: string; steps: string[]; go: () => void }[] = [
+    { id: "create", labelKey: "genAsstCreate", steps: ["genAsstCreateS1", "genAsstCreateS2", "genAsstCreateS3"], go: () => goTab("create") },
+    { id: "source", labelKey: "genAsstSource", steps: ["genAsstSourceS1", "genAsstSourceS2", "genAsstSourceS3"], go: () => goTab("canal") },
+    { id: "apps", labelKey: "genAsstApps", steps: ["genAsstAppsS1", "genAsstAppsS2", "genAsstAppsS3"], go: () => { goTab("spaces"); setSpaceView("ooredoo"); } },
+    { id: "ooredoo", labelKey: "genAsstOoredoo", steps: ["genAsstOoredooS1", "genAsstOoredooS2", "genAsstOoredooS3"], go: () => { goTab("spaces"); setSpaceView("ooredoo"); } },
+    { id: "reminders", labelKey: "genAsstReminders", steps: ["genAsstRemindersS1", "genAsstRemindersS2", "genAsstRemindersS3"], go: () => goTab("settings") },
+  ];
+  const genTrack = GEN_TRACKS.find((x) => x.id === genAsstTrack) || null;
   const ooredooServers = useMemo(() => {
     const seen = new Set<string>();
     const list: { host: string; country: string; protocol: string; provider: string }[] = [];
@@ -1076,6 +1250,15 @@ export default function Home() {
               <button className={!realMode ? "chip active" : "chip"} onClick={() => setRealMode(false)}>{t(lang, "localMode")}</button>
             </div>
             {realMode && !siteToken && <p className="warn-line" style={{ marginTop: 8 }}>{t(lang, "realNeedToken")}</p>}
+            <div className="box" style={{ marginTop: 10 }}>
+              <b>📶 {t(lang, "ooredooCard")}</b>
+              {ooredooWorksCount === 0 && !ooredooBestNow ? <p className="note">{t(lang, "ooredooCardNone")}</p> : (<>
+                {ooredooBestNow && <p className="note">🏆 {t(lang, "ooredooCardBest")} : {ooredooBestNow.host} — {bestPing(ooredooBestNow) !== null ? `${bestPing(ooredooBestNow)} ms` : t(lang, "ooredooNoHttp")}</p>}
+                <p className="note">📶 {ooredooWorksCount} {t(lang, "ooredooCardWorks")}</p>
+                {ooredooNextExpiry && <p className="note">⏳ {t(lang, "ooredooCardNext")} : {ooredooNextExpiry.provider} — {ooredooNextExpiry.country} — {t(lang, "expires")} {fmtDate(ooredooNextExpiry.expiresAt)} ({daysLeft(ooredooNextExpiry.expiresAt)} j)</p>}
+              </>)}
+              <button className="small-btn" onClick={() => { goTab("spaces"); setSpaceView("ooredoo"); }}>📶 {t(lang, "ooredooCardGo")}</button>
+            </div>
             {!realMode && <p className="field-label">{t(lang, "provider")}</p>}
             {!realMode && (<>
             <div className="chip-row">{PROVIDERS.map((p) => (
@@ -1320,6 +1503,67 @@ export default function Home() {
             {spaceView === "ooredoo" && (
               <>
                 <p className="note">{t(lang, "ooredooNote")}</p>
+                <h3>🤖 {t(lang, "ooredooAsstTitle")}</h3>
+                <div className="box">
+                  {!ooAsstOpen ? (
+                    <>
+                      <p className="note">{t(lang, "ooredooAsstHello")}</p>
+                      <button className="primary" onClick={() => { setOoAsstOpen(true); ooAsstReset(); }}>{t(lang, "ooredooAsstStart")}</button>
+                    </>
+                  ) : (
+                    <>
+                      {ooAsstStep === "test" && (
+                        <>
+                          <p><b>🤖 {t(lang, "ooredooAsstStepTest")}</b></p>
+                          {ooAsstMsg && <p className="note">{ooAsstMsg}</p>}
+                          <div className="btn-row">
+                            <button className="primary" onClick={ooAsstTest}>📶 {t(lang, "ooredooAsstTestRun")}</button>
+                            <button onClick={() => setOoAsstStep("apn")}>{t(lang, "ooredooAsstSkip")}</button>
+                            <button onClick={() => setOoAsstOpen(false)}>{t(lang, "close")}</button>
+                          </div>
+                        </>
+                      )}
+                      {ooAsstStep === "apn" && (
+                        <>
+                          <p><b>🤖 {t(lang, "ooredooAsstStepApn")}</b></p>
+                          {ooAsstMsg && <p className="note">{ooAsstMsg}</p>}
+                          <div className="btn-row">
+                            <button className="primary" onClick={() => setOoAsstStep("phone")}>{t(lang, "ooredooAsstNext")}</button>
+                            <button onClick={() => setOoAsstStep("phone")}>{t(lang, "ooredooAsstSkip")}</button>
+                          </div>
+                        </>
+                      )}
+                      {ooAsstStep === "phone" && (
+                        <>
+                          <p><b>🤖 {t(lang, "ooredooAsstStepPhone")}</b></p>
+                          <div className="btn-row">
+                            <button className="primary" onClick={() => setOoAsstStep("mark")}>✅ {t(lang, "ooredooAsstPhoneOk")}</button>
+                            <button onClick={() => setOoAsstStep("mark")}>❌ {t(lang, "ooredooAsstPhoneNo")}</button>
+                          </div>
+                        </>
+                      )}
+                      {ooAsstStep === "mark" && (
+                        <>
+                          <p><b>🤖 {t(lang, "ooredooAsstStepMark")}</b></p>
+                          <div className="btn-row">
+                            <button className="primary" onClick={ooAsstMark}>📶 {t(lang, "ooredooAsstMarkBtn")}</button>
+                            <button onClick={() => setOoAsstStep("done")}>{t(lang, "ooredooAsstSkip")}</button>
+                          </div>
+                        </>
+                      )}
+                      {ooAsstStep === "done" && (
+                        <>
+                          <p><b>🤖 {t(lang, "ooredooAsstDone")}</b></p>
+                          {ooAsstMsg && <p className="note">{ooAsstMsg}</p>}
+                          <div className="btn-row">
+                            <button className="primary" onClick={ooAsstReset}>{t(lang, "ooredooAsstAgain")}</button>
+                            <button onClick={() => setOoAsstOpen(false)}>{t(lang, "close")}</button>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
                 <h3>📶 {t(lang, "ooredooTest")}</h3>
                 <div className="box">
                   <p className="note">{t(lang, "ooredooNetNote")}</p>
@@ -1336,6 +1580,33 @@ export default function Home() {
                   )}
                   <p className="note muted" style={{ fontSize: 12 }}>{t(lang, "ooredooLimit")}</p>
                 </div>
+                <h3>🧪 {t(lang, "ooredooAllTest")}</h3>
+                <div className="box">
+                  <p className="note">{t(lang, "ooredooAllTestNote")}</p>
+                  <label>{t(lang, "ooredooAllTestCountry")}</label>
+                  <div className="select-wrap">
+                    <select className="field" value={allTestCountry} onChange={(e) => setAllTestCountry(e.target.value)}>
+                      {COUNTRIES.map((c) => <option key={c.cc} value={c.cc}>{c.name} ({c.cc})</option>)}
+                    </select>
+                  </div>
+                  <div className="row">
+                    <button className="primary" disabled={allBusy} onClick={runOoredooAll}>{allBusy ? t(lang, "ooredooAllTestTesting") : t(lang, "ooredooAllTestRun")}</button>
+                  </div>
+                  {ooredooAll.length > 0 && rankOoredooTests(ooredooAll).map((r, i) => (
+                    <p key={r.id} className="note">{i + 1}. {r.host} — {r.provider} • {r.protocol} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")}{typeof r.slots === "number" && r.slots ? ` — ${r.slots} ${t(lang, "ooredooPlaces")}` : ""}</p>
+                  ))}
+                </div>
+                <h3>🏆 {t(lang, "ooredooTopProto")}</h3>
+                <div className="box">
+                  {(["vless", "trojan", "ssh"] as const).map((fam) => (
+                    <div key={fam}>
+                      <p style={{ fontSize: 14 }}><b>{fam === "vless" ? "VLESS" : fam === "trojan" ? "Trojan" : "SSH"}</b></p>
+                      {ooredooTopProto[fam].length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooTopProto[fam].map((r, i) => (
+                        <p key={r.id} className="note">{i + 1}. {r.host} — {r.country} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")}</p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
                 <h3>📶 {t(lang, "ooredooProviders")}</h3>
                 <div className="box">
                   {OOREDOO_PROVIDER_NAMES.map((name) => {
@@ -1348,6 +1619,24 @@ export default function Home() {
                   })}
                   <p className="note">Touche « Changer » pour passer de « Pas testé » à « Marche » puis « Ne marche pas ».</p>
                 </div>
+                <h3>📡 {t(lang, "ooredooLive")}</h3>
+                <div className="box">
+                  <p className="note">{t(lang, "ooredooLiveNote")}</p>
+                  <div className="row">
+                    <button className="primary" disabled={ooredooBusy} onClick={runOoredooManual}>{ooredooBusy ? t(lang, "ooredooTesting") : t(lang, "ooredooLiveRefresh")}</button>
+                  </div>
+                  {ooredooServers.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooServers.map((sv) => {
+                    const live = ooredooLiveByHost.get(sv.host);
+                    const test = ooredooTestByHost.get(sv.host);
+                    const online = live?.online ?? test?.online;
+                    const full = live?.full ?? test?.full;
+                    const slots = live?.slots ?? test?.slots ?? null;
+                    const ping = live?.ping ?? (test ? bestPing(test) : null);
+                    return (
+                      <p key={sv.host} className="note">{sv.host} — {sv.country} • {sv.protocol} — {online === false ? `❌ ${t(lang, "ooredooOffline")}` : full ? `⚠️ ${t(lang, "ooredooFull")}` : online === true ? `✅ ${t(lang, "ooredooOnline")}` : `❓ ${t(lang, "ooredooLiveUnknown")}`}{typeof slots === "number" && slots ? ` — ${slots} ${t(lang, "ooredooPlaces")}` : ""}{ping !== null && ping !== undefined ? ` — ${ping} ms` : ""}</p>
+                    );
+                  })}
+                </div>
                 <h3>🖥️ {t(lang, "ooredooServers")}</h3>
                 {ooredooServers.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooServers.map((sv) => (
                   <p key={sv.host} className="note">{sv.host} — {sv.country} • {sv.protocol} ({sv.provider})</p>
@@ -1356,6 +1645,13 @@ export default function Home() {
                 <div className="box">
                   <p style={{ fontSize: 14 }}><b>{t(lang, "ooredooApnValue")}</b> <button className="small-btn" onClick={() => copy("internet", t(lang, "copied"))}>📋 {t(lang, "copyLink")}</button></p>
                   <p className="note">{t(lang, "ooredooApnHow")}</p>
+                  <p style={{ fontSize: 14 }}><b>✅ {t(lang, "ooredooApnGuide")}</b></p>
+                  <p className="note">{t(lang, "ooredooApnNote2")}</p>
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                    <label key={n} style={{ display: "block", fontSize: 14, margin: "4px 0" }}>
+                      <input type="checkbox" checked={!!apnChecks[n]} onChange={(e) => setApnChecks((prev) => ({ ...prev, [n]: e.target.checked }))} style={{ width: "auto", minHeight: "auto", margin: 0 }} /> {t(lang, `ooredooApnStep${n}`)}
+                    </label>
+                  ))}
                 </div>
                 <h3>📱 {t(lang, "ooredooSettings")}</h3>
                 <div className="box">
@@ -1394,8 +1690,56 @@ export default function Home() {
                 {ooredooTests.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooTests.slice(0, 10).map((r) => (
                   <p key={r.id} className="note">{fmtDateTime(r.at)} — {r.host} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")} — {r.network === "mobile" ? t(lang, "ooredooMobile") : r.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
                 ))}
+                <h3>🗂️ {t(lang, "ooredooHistoryByServer")}</h3>
+                {historyByServer.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : historyByServer.map((h) => (
+                  <div key={h.host} className="box">
+                    <p style={{ fontSize: 14 }}><b>{h.host}</b> — {h.count} {t(lang, "ooredooHistoryCount")}</p>
+                    <p className="note">{t(lang, "ooredooTestedOn")} {fmtDateTime(h.last.at)} : {bestPing(h.last) !== null ? `${bestPing(h.last)} ms` : t(lang, "ooredooNoHttp")} — {h.last.network === "mobile" ? t(lang, "ooredooMobile") : h.last.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
+                  </div>
+                ))}
                 <h3>📋 {t(lang, "ooredooAccounts")}</h3>
                 <label><input type="checkbox" checked={ooredooFilter} onChange={(e) => setOoredooFilter(e.target.checked)} style={{ width: "auto", minHeight: "auto", margin: 0 }} /> {t(lang, "ooredooOnly")}</label>
+                <h3>⚡ {t(lang, "ooredooSpeed")}</h3>
+                <div className="box">
+                  <p className="note">{t(lang, "ooredooSpeedNote")}</p>
+                  <div className="row">
+                    <a href="https://fast.com" target="_blank" rel="noreferrer"><button>{t(lang, "ooredooSpeedOpen")}</button></a>
+                  </div>
+                  <input value={speedInput} onChange={(e) => setSpeedInput(e.target.value)} placeholder={t(lang, "ooredooSpeedPh")} inputMode="decimal" />
+                  <div className="row">
+                    <button className="primary" onClick={saveSpeed}>{t(lang, "ooredooSpeedSave")}</button>
+                  </div>
+                  {ooredooSpeeds.length === 0 ? <p className="note">{t(lang, "ooredooSpeedNone")}</p> : ooredooSpeeds.slice(0, 5).map((s) => (
+                    <p key={s.id} className="note">{fmtDateTime(s.at)} — {s.mbps} Mbps — {s.network === "mobile" ? t(lang, "ooredooMobile") : s.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
+                  ))}
+                </div>
+                <h3>🌍 {t(lang, "ooredooIp")}</h3>
+                <div className="box">
+                  <p className="note">{t(lang, "ooredooIpNote")}</p>
+                  <div className="row">
+                    <button className="primary" disabled={ipBusy} onClick={checkMyIp}>{ipBusy ? t(lang, "ooredooIpChecking") : t(lang, "ooredooIpCheck")}</button>
+                  </div>
+                  {ipError && <p className="note">{ipError}</p>}
+                  {ooredooIp && <p className="note">IP : {ooredooIp.ip}{ooredooIp.city ? ` — ${ooredooIp.city}` : ""}{ooredooIp.country ? ` — ${ooredooIp.country}` : ""}<br />{t(lang, "ooredooTestedOn")} {fmtDateTime(ooredooIp.at)} — {ooredooIp.network === "mobile" ? t(lang, "ooredooMobile") : ooredooIp.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>}
+                </div>
+                <h3>🔀 {t(lang, "ooredooCompare")}</h3>
+                <div className="box">
+                  <p className="note">{t(lang, "ooredooCompareNote")}</p>
+                  {ooredooServers.length === 0 ? <p className="note">{t(lang, "ooredooCompareNoServer")}</p> : (
+                    <>
+                      <p style={{ fontSize: 14 }}><b>{t(lang, "ooredooCompareServer")} :</b> {ooredooServers[0].host} — {ooredooServers[0].country} • {ooredooServers[0].protocol}</p>
+                      <div className="row">
+                        <button disabled={compareBusy !== ""} onClick={() => compareTest("wifi")}>{compareBusy === "wifi" ? t(lang, "ooredooTesting") : t(lang, "ooredooCompareWifi")}</button>
+                        <button disabled={compareBusy !== ""} onClick={() => compareTest("mobile")}>{compareBusy === "mobile" ? t(lang, "ooredooTesting") : t(lang, "ooredooCompareMobile")}</button>
+                      </div>
+                      <p className="note">📶 WiFi : {ooredooCompare.wifi ? `${ooredooCompare.wifi.pingMs !== null ? `${ooredooCompare.wifi.pingMs} ms` : t(lang, "ooredooNoHttp")} — ${fmtDateTime(ooredooCompare.wifi.at)}` : t(lang, "ooredooNoTest")}</p>
+                      <p className="note">📱 {t(lang, "ooredooMobile")} : {ooredooCompare.mobile ? `${ooredooCompare.mobile.pingMs !== null ? `${ooredooCompare.mobile.pingMs} ms` : t(lang, "ooredooNoHttp")} — ${fmtDateTime(ooredooCompare.mobile.at)}` : t(lang, "ooredooNoTest")}</p>
+                    </>
+                  )}
+                </div>
+                <div className="row">
+                  <button onClick={exportOoredooList}>⬇ {t(lang, "ooredooExport")}</button>
+                </div>
               </>
             )}
             <input value={spaceSearch} onChange={(e) => setSpaceSearch(e.target.value)} placeholder={t(lang, "search")} />
@@ -1739,6 +2083,42 @@ export default function Home() {
         <button className={tab === "canal" ? "tab active" : "tab"} onClick={() => goTab("canal")}><span className="ico">📨</span><span>Canal</span>{unreadBadge !== null && <span className="badge">{unreadBadge}</span>}</button>
         <button className={tab === "settings" ? "tab active" : "tab"} onClick={() => goTab("settings", "main")}><span className="ico">⚙️</span><span>Réglages</span></button>
       </nav>
+      {/* Bouton Assistant général : flottant, visible sur toutes les pages. */}
+      <button
+        onClick={() => { setGenAsstOpen(true); setGenAsstTrack(null); setGenAsstStep(0); }}
+        aria-label={t(lang, "genAsstTitle")}
+        style={{ position: "fixed", right: 12, bottom: 74, zIndex: 50, width: 52, height: 52, borderRadius: "50%", fontSize: 24, background: "#2563eb", color: "#fff", border: "none", boxShadow: "0 2px 10px rgba(0,0,0,.35)" }}
+      >🤖</button>
+      {genAsstOpen && (
+        <div className="modal" onClick={() => setGenAsstOpen(false)}>
+          <div className="modalBox" onClick={(e) => e.stopPropagation()}>
+            <h3>🤖 {t(lang, "genAsstTitle")}</h3>
+            {!genTrack ? (
+              <>
+                <p><b>{t(lang, "genAsstAsk")}</b></p>
+                {GEN_TRACKS.map((tr) => (
+                  <p key={tr.id}><button className="primary" style={{ width: "100%" }} onClick={() => { setGenAsstTrack(tr.id); setGenAsstStep(0); }}>{t(lang, tr.labelKey)}</button></p>
+                ))}
+                <div className="row" style={{ justifyContent: "center" }}>
+                  <button onClick={() => setGenAsstOpen(false)}>{t(lang, "close")}</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p><b>{t(lang, genTrack.labelKey)}</b></p>
+                <p className="note">{t(lang, genTrack.steps[genAsstStep])}</p>
+                <div className="row" style={{ justifyContent: "center" }}>
+                  {genAsstStep < genTrack.steps.length - 1
+                    ? <button className="primary" onClick={() => setGenAsstStep((s) => s + 1)}>{t(lang, "genAsstNext")}</button>
+                    : <button className="primary" onClick={() => { const tr = genTrack; setGenAsstOpen(false); setGenAsstTrack(null); tr.go(); }}>{t(lang, "genAsstGo")}</button>}
+                  <button onClick={() => { setGenAsstTrack(null); setGenAsstStep(0); }}>{t(lang, "genAsstBack")}</button>
+                  <button onClick={() => setGenAsstOpen(false)}>{t(lang, "close")}</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {diagOpen && (
         <div className="modal" onClick={() => setDiagOpen(false)}>
           <div className="modalBox" onClick={(e) => e.stopPropagation()}>
