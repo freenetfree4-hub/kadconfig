@@ -140,6 +140,9 @@ export default function Home() {
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagText, setDiagText] = useState("");
   const [diagBusy, setDiagBusy] = useState(false);
+  // Bouton « Mode local » : le message complet ne s'affiche que
+  // quand on touche le bouton (pas de texte affiché par défaut).
+  const [showLocalMode, setShowLocalMode] = useState(false);
 
   // --- barre d'état (date, heure, Internet ; IP et DNS vivent dans Réglages) ---
   const [now, setNow] = useState(Date.now());
@@ -1597,7 +1600,6 @@ export default function Home() {
           </section>
         )}
       </main>
-      <p className="warn">{t(lang, "localWarning")}</p>
       <footer className="foot">
         <p>© 2026 KadConfig — KadConfig · Telegram : @kad777bot · {APP_VERSION_LABEL}</p>
         <p><button className="small-btn" onClick={openDiag}>🔍 Autodiagnostic</button></p>
@@ -1623,6 +1625,11 @@ export default function Home() {
           </div>
         </div>
       )}
+      {/* Bouton « Mode local » : dernier élément de la page, en bas à droite. */}
+      <p className="warn" style={{ textAlign: "right" }}>
+        <button className="small-btn" onClick={() => setShowLocalMode((v) => !v)}>ⓘ {t(lang, "localModeBtn")}</button>
+        {showLocalMode && <><br /><span style={{ display: "block", textAlign: "center" }}>{t(lang, "localWarning")}</span></>}
+      </p>
     </div>
   );
 }
