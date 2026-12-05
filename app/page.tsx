@@ -2215,9 +2215,18 @@ function AccountCard(props: {
         <details><summary>📲 {t(lang, "openIn")}</summary>
           <p className="note">{t(lang, "openInNote")}</p>
           {OPEN_IN_APPS.map((app) => {
-            const ext = app.fileExt;
-            const qrOk = app.qr && (app.name === "WireGuard" ? true : !!qr);
+            // .conf seulement pour un compte WireGuard, .ovpn seulement
+            // pour un compte OpenVPN : sinon le fichier contiendrait un
+            // lien VLESS/SS, illisible par ces applis. .dark/.npv/.hc
+            // sont des formats propriétaires : le fichier téléchargé est
+            // le texte de configuration, l'ouverture automatique dans
+            // l'appli reste à vérifier sur le téléphone.
+            const isWg = /wireguard/i.test(acc.protocol);
+            const isOvpn = /openvpn/i.test(acc.protocol);
+            const ext = app.fileExt === "conf" ? (isWg ? "conf" : undefined) : app.fileExt === "ovpn" ? (isOvpn ? "ovpn" : undefined) : app.fileExt;
+            const qrOk = app.qr && (app.name === "WireGuard" ? isWg : !!qr);
             const copyOk = app.copy && !!acc.link;
+            const fileUnverified = ext === "dark" || ext === "npv" || ext === "hc";
             return (
               <div key={app.name} className="box">
                 <p style={{ fontSize: 14 }}><b>{app.name}</b></p>
@@ -2229,6 +2238,7 @@ function AccountCard(props: {
                 <p className="note">
                   {qrOk && <>{t(lang, "openInQrInstr").replace("{app}", app.name)}<br /></>}
                   {ext && <>{t(lang, "openInFileInstr")}<br /></>}
+                  {fileUnverified && <>{t(lang, "openInFileUnverified")}<br /></>}
                   {copyOk && <>{t(lang, "openInCopyInstr")}</>}
                   {!qrOk && !ext && !copyOk && <>{t(lang, "openInManual")}</>}
                 </p>
