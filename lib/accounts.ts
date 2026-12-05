@@ -12,6 +12,7 @@ export interface SavedAccount {
   archived: boolean; spaceIds: string[];
   real?: boolean; // true = vrai compte créé via l'API du site original (v1.1.0)
   worksOnOoredoo?: boolean; // true = ce compte marche sur le réseau Ooredoo (Espace Ooredoo)
+  internetConfig?: boolean; // true = « Config internet » : marche sans données, forfait YouTube (1.3.0)
   reminded3?: boolean; reminded1?: boolean;
   remind?: boolean; // false = pas de rappel pour ce compte (défaut : oui)
 }
@@ -33,6 +34,16 @@ export interface SendEntry {
 export interface HistoryEntry {
   id: number; provider: string; protocol: string; country: string;
   serverHost: string; createdAt: number; deletedAt: number;
+}
+
+// Fichier de config importé (.dark / .npv / .hc) — 1.3.0.
+// Le contenu reste DANS LE NAVIGATEUR (localStorage) : jamais envoyé
+// au serveur, jamais inclus dans la synchro des rappels. Le nom est
+// décodé du JSON base64 après « darktunnel:// » quand c'est possible,
+// sinon c'est le nom du fichier sans extension.
+export interface ImportedFile {
+  id: string; name: string; fileName: string; ext: "dark" | "npv" | "hc";
+  content: string; createdAt: number; internetConfig?: boolean;
 }
 
 function rand(n: number): string {

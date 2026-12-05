@@ -8,6 +8,9 @@
 export type OoredooStatus = "works" | "fails" | "untested";
 export type OoredooNetwork = "mobile" | "wifi" | "unknown";
 export type OoredooSim = "" | "1" | "2";
+// Forfait données de la puce (1.3.0) : « youtube » = pas d'internet
+// général, seulement le forfait YouTube ; « full » = internet complet.
+export type OoredooDataPlan = "youtube" | "full" | "";
 
 // Les 9 fournisseurs, dans l'ordre du catalogue.
 export const OOREDOO_PROVIDER_NAMES = [
@@ -121,6 +124,22 @@ export const OPEN_IN_APPS: OpenInApp[] = [
   { name: "NoobzVPN", qr: false, copy: true },
 ];
 
+// ---------- 1.3.0 : hosts / SNI à essayer (forfait YouTube) ----------
+// Liste préconfigurée, JAMAIS présentée comme vérifiée : ce sont les
+// hosts des services YouTube/Google que le forfait YouTube laisse
+// passer. Lequel marche vraiment sur la puce d'atlas ne se sait qu'en
+// testant sur le téléphone : le réglage automatique mesure chaque host
+// (même fetch horodaté que pingHost) et choisit le plus rapide.
+export const HOST_SNI_PRESETS = ["www.youtube.com", "youtube.com", "m.youtube.com", "www.google.com"];
+export async function testHosts(hosts: string[]): Promise<{ host: string; ms: number | null }[]> {
+  const out: { host: string; ms: number | null }[] = [];
+  for (const h of hosts) {
+    const r = await pingHost(h, 6000);
+    out.push({ host: h, ms: r.pingMs });
+  }
+  return out;
+}
+
 // ---------- autotest ----------
 // Réseau utilisé pour le test : navigator.connection quand il existe
 // (Android/Chrome). On ne peut pas lire le nom de l'opérateur : un test
@@ -187,6 +206,44 @@ export function bestPing(r: OoredooTestResult): number | null {
   return r.pingMs;
 }
 
+// ---------- 1.3.0 : classement par vitesse réelle ----------
+// Meilleure vitesse réelle enregistrée par serveur (fast.com, notée
+// par l'utilisateur après connexion). Un serveur avec une vitesse
+// réelle mesurée passe devant les autres à ping égal : c'est la vraie
+// vitesse du VPN, pas juste la réponse du serveur.
+export function speedByHost(speeds: OoredooSpeed[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const s of speeds) {
+    if (!s.host) continue;
+    const prev = m.get(s.host);
+    if (prev === undefined || s.mbps > prev) m.set(s.host, s.mbps);
+  }
+  return m;
+}
+// Même classement que rankOoredooTests, mais les serveurs avec une
+// vitesse réelle mesurée passent devant (meilleure vitesse d'abord),
+// puis le ping comme avant.
+export function rankOoredooTestsWithSpeed(results: OoredooTestResult[], speeds: Map<string, number>): OoredooTestResult[] {
+  const score = (r: OoredooTestResult): number => {
+    if (r.online === false) return 3;
+    if (r.full) return 2;
+    return 0;
+  };
+  return [...results].sort((a, b) => {
+    const d = score(a) - score(b);
+    if (d !== 0) return d;
+    const sa = speeds.get(a.host), sb = speeds.get(b.host);
+    if (sa !== undefined && sb !== undefined && sa !== sb) return sb - sa;
+    if (sa !== undefined && sb === undefined) return -1;
+    if (sa === undefined && sb !== undefined) return 1;
+    const pa = bestPing(a), pb = bestPing(b);
+    if (pa === null && pb === null) return 0;
+    if (pa === null) return 1;
+    if (pb === null) return -1;
+    return pa - pb;
+  });
+}
+
 // Classement « Meilleurs pour Ooredoo » : hors ligne et complets en
 // dernier, puis par meilleur ping connu (les sans-ping après les mesurés).
 export function rankOoredooTests(results: OoredooTestResult[]): OoredooTestResult[] {
@@ -215,7 +272,9 @@ export function fmtPing(ms: number | null): string {
 // Vitesse réelle mesurée par l'utilisateur (après connexion dans
 // l'appli tunnel) : l'appli web ne peut pas mesurer la vitesse du
 // VPN elle-même, l'utilisateur note ici ce que fast.com lui donne.
-export interface OoredooSpeed { id: string; at: number; mbps: number; network: OoredooNetwork; }
+// host (1.3.0) : le serveur pour lequel la vitesse a été mesurée, pour
+// que le classement Ooredoo puisse en tenir compte.
+export interface OoredooSpeed { id: string; at: number; mbps: number; network: OoredooNetwork; host?: string; }
 // Comparaison WiFi / données mobiles : le même serveur testé sur les
 // deux réseaux (l'utilisateur change de réseau entre les deux tests).
 export interface OoredooCompareSlot { at: number; pingMs: number | null; host: string; }
@@ -236,9 +295,10 @@ function protoFamilyOf(label: string): "vless" | "trojan" | "ssh" | null {
 }
 
 // Top 3 par protocole (VLESS, Trojan, SSH) d'après les derniers tests.
+// Avec speeds (1.3.0), le classement tient compte des vitesses réelles.
 export interface TopByProtocol { vless: OoredooTestResult[]; trojan: OoredooTestResult[]; ssh: OoredooTestResult[]; }
-export function groupTopByProtocol(results: OoredooTestResult[]): TopByProtocol {
-  const ranked = rankOoredooTests(results);
+export function groupTopByProtocol(results: OoredooTestResult[], speeds?: Map<string, number>): TopByProtocol {
+  const ranked = speeds ? rankOoredooTestsWithSpeed(results, speeds) : rankOoredooTests(results);
   const out: TopByProtocol = { vless: [], trojan: [], ssh: [] };
   for (const r of ranked) {
     const f = protoFamilyOf(r.protocol);

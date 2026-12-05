@@ -4,9 +4,9 @@ import QRCode from "qrcode";
 import { COUNTRIES, PROTOCOL_FAMILIES, PROVIDERS, PROTOCOLS, TOTAL_COUNTRIES, TOTAL_PROVIDERS, TOTAL_SERVERS, countryByCode, protocolByKey, providerById } from "@/lib/catalog";
 import { FAQ, I18N, LANGS, t, type Lang } from "@/lib/i18n";
 import { APP_VERSION_LABEL } from "@/lib/version";
-import { daysLeft, detectConfigLink, generateAccount, uid, type ChannelMessage, type ChannelSource, type HistoryEntry, type SavedAccount, type SendEntry, type Space } from "@/lib/accounts";
+import { daysLeft, detectConfigLink, generateAccount, uid, type ChannelMessage, type ChannelSource, type HistoryEntry, type ImportedFile, type SavedAccount, type SendEntry, type Space } from "@/lib/accounts";
 import type { ApiCatalog, ApiCountry, ApiCreateResponse, ApiServer } from "@/lib/siteApi";
-import { OOREDOO_APPS, OPEN_IN_APPS, OOREDOO_PROVIDER_NAMES, bestPing, checkIp, defaultProviderStatus, detectNetwork, groupTopByProtocol, pingHost, rankOoredooTests, runOoredooTests, type OoredooCompare, type OoredooCompareSlot, type OoredooIpCheck, type OoredooSim, type OoredooSpeed, type OoredooStatus, type OoredooTestResult, type TestTarget } from "@/lib/ooredoo";
+import { OOREDOO_APPS, OPEN_IN_APPS, OOREDOO_PROVIDER_NAMES, HOST_SNI_PRESETS, bestPing, checkIp, defaultProviderStatus, detectNetwork, groupTopByProtocol, pingHost, rankOoredooTests, rankOoredooTestsWithSpeed, runOoredooTests, speedByHost, testHosts, type OoredooCompare, type OoredooCompareSlot, type OoredooDataPlan, type OoredooIpCheck, type OoredooSim, type OoredooSpeed, type OoredooStatus, type OoredooTestResult, type TestTarget } from "@/lib/ooredoo";
 
 // ---------- persistance locale (navigateur) ----------
 // Sans base de données, tout est ici. Avec Vercel Postgres, le
@@ -26,6 +26,8 @@ const K = {
   ooredooTests: "kadconfig_ooredoo_tests", appTests: "kadconfig_app_tests",
   ooredooSpeeds: "kadconfig_ooredoo_speeds", ooredooCompare: "kadconfig_ooredoo_compare",
   ooredooIp: "kadconfig_ooredoo_ip", ooredooApnChecks: "kadconfig_ooredoo_apn_checks",
+  importedFiles: "kadconfig_imported_files", ooredooPlan: "kadconfig_ooredoo_plan",
+  youtubeRenew: "kadconfig_youtube_renew",
 };
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const fmtDateTime = (ms: number) => new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -162,13 +164,25 @@ export default function Home() {
   const [ipBusy, setIpBusy] = useState(false);
   const [ipError, setIpError] = useState("");
   const [apnChecks, setApnChecks] = useState<Record<number, boolean>>({});
+  // --- 1.3.0 : fichiers importés, forfait YouTube, Host/SNI, test sur la puce ---
+  const [importedFiles, setImportedFiles] = useState<ImportedFile[]>([]);
+  const [ooredooPlan, setOoredooPlan] = useState<OoredooDataPlan>("");
+  const [youtubeRenew, setYoutubeRenew] = useState("");
+  const [sniPreset, setSniPreset] = useState("");
+  const [sniAutoBusy, setSniAutoBusy] = useState(false);
+  const [sniAutoMsg, setSniAutoMsg] = useState("");
+  const [simStep, setSimStep] = useState(0);
+  const [simAccId, setSimAccId] = useState("");
+  const [simIpBefore, setSimIpBefore] = useState("");
+  const [simChecked, setSimChecked] = useState(false);
+  const [allWifiWarn, setAllWifiWarn] = useState(false);
   // Assistant Ooredoo : guide une question à la fois.
   type OoAsstStep = "test" | "apn" | "phone" | "mark" | "done";
   const [ooAsstOpen, setOoAsstOpen] = useState(false);
   const [ooAsstStep, setOoAsstStep] = useState<OoAsstStep>("test");
   const [ooAsstMsg, setOoAsstMsg] = useState("");
   // Bouton Assistant général (flottant, visible sur toutes les pages).
-  type GenTrack = "create" | "source" | "apps" | "ooredoo" | "reminders";
+  type GenTrack = "create" | "source" | "apps" | "ooredoo" | "reminders" | "sni";
   const [genAsstOpen, setGenAsstOpen] = useState(false);
   const [genAsstTrack, setGenAsstTrack] = useState<GenTrack | null>(null);
   const [genAsstStep, setGenAsstStep] = useState(0);
@@ -214,6 +228,9 @@ export default function Home() {
     setOoredooCompare(load(K.ooredooCompare, { host: "", wifi: null, mobile: null }));
     setOoredooIp(load(K.ooredooIp, null));
     setApnChecks(load(K.ooredooApnChecks, {}));
+    setImportedFiles(load(K.importedFiles, []));
+    setOoredooPlan(load(K.ooredooPlan, ""));
+    setYoutubeRenew(load(K.youtubeRenew, ""));
     // Espace Ooredoo pré-créé à la première ouverture (jamais sauvegardé
     // avant) : si l'utilisateur le supprime, il ne revient pas tout seul.
     const savedSpacesRaw = (() => { try { return localStorage.getItem(K.spaces); } catch { return null; } })();
@@ -295,6 +312,9 @@ export default function Home() {
   useEffect(() => { if (loaded) save(K.ooredooCompare, ooredooCompare); }, [ooredooCompare, loaded]);
   useEffect(() => { if (loaded) save(K.ooredooIp, ooredooIp); }, [ooredooIp, loaded]);
   useEffect(() => { if (loaded) save(K.ooredooApnChecks, apnChecks); }, [apnChecks, loaded]);
+  useEffect(() => { if (loaded) save(K.importedFiles, importedFiles); }, [importedFiles, loaded]);
+  useEffect(() => { if (loaded) save(K.ooredooPlan, ooredooPlan); }, [ooredooPlan, loaded]);
+  useEffect(() => { if (loaded) save(K.youtubeRenew, youtubeRenew); }, [youtubeRenew, loaded]);
 
   useEffect(() => {
     if (result?.link) {
@@ -777,6 +797,8 @@ export default function Home() {
       if (targets.length >= 12) break;
     }
     if (targets.length === 0) { say(t(lang, "ooredooNoServer")); return; }
+    // (10) 1.3.0 : on retient si le test a été fait en WiFi.
+    setAllWifiWarn(detectNetwork() === "wifi");
     setAllBusy(true);
     const res = await runOoredooTests(targets);
     setOoredooAll(res);
@@ -795,10 +817,12 @@ export default function Home() {
     setIpBusy(false);
   }
   // (5) Enregistrer une vitesse mesurée dans l'appli tunnel (fast.com).
+  // 1.3.0 : on attache le serveur du moment pour que le classement
+  // Ooredoo puisse tenir compte des vitesses réelles.
   function saveSpeed() {
     const v = parseFloat(speedInput.replace(",", "."));
     if (!v || v <= 0) { say(t(lang, "ooredooSpeedBad")); return; }
-    setOoredooSpeeds((prev) => [{ id: `${Date.now()}`, at: Date.now(), mbps: v, network: detectNetwork() }, ...prev].slice(0, 20));
+    setOoredooSpeeds((prev) => [{ id: `${Date.now()}`, at: Date.now(), mbps: v, network: detectNetwork(), host: ooredooBestNow?.host || ooredooServers[0]?.host || "" }, ...prev].slice(0, 20));
     setSpeedInput("");
     say(t(lang, "ooredooSpeedSaved"));
   }
@@ -815,7 +839,8 @@ export default function Home() {
   }
   // (10) Exporter la liste Ooredoo (.txt) : serveurs et comptes qui
   // marchent, sans jamais le mot de passe ni le lien de configuration.
-  function exportOoredooList() {
+  // quiet = sans toast (utilisé par l'export complet 1.3.0).
+  function exportOoredooList(quiet = false) {
     const works = accounts.filter((a) => a.worksOnOoredoo);
     if (works.length === 0) { say(t(lang, "ooredooExportEmpty")); return; }
     const lines: string[] = [];
@@ -833,7 +858,7 @@ export default function Home() {
     const best = ooredooManualBest[0] || ooredooAutoBest;
     if (best) { lines.push(""); lines.push(`${t(lang, "ooredooBestOne")} : ${best.host} — ${best.country} • ${best.protocol}`); }
     download("kadconfig-ooredoo.txt", lines.join("\n"));
-    say(t(lang, "ooredooExportDone"));
+    if (!quiet) say(t(lang, "ooredooExportDone"));
   }
   // (11) Assistant Ooredoo : une question à la fois.
   const ooAsstReset = () => { setOoAsstStep("test"); setOoAsstMsg(""); };
@@ -851,6 +876,70 @@ export default function Home() {
     for (const a of accounts.filter((x) => x.serverHost === best.host)) patchAccount(a.id, { worksOnOoredoo: true });
     setOoAsstMsg(t(lang, "ooredooAsstMarked"));
     setOoAsstStep("done");
+  }
+
+  // ---------- 1.3.0 : fichiers importés, SNI, test sur la puce ----------
+  // Nom affiché d'un fichier importé : le « name » du JSON base64 après
+  // « darktunnel:// » quand il existe, sinon le nom du fichier sans extension.
+  function decodeImportedName(fileName: string, content: string): string {
+    const txt = content.trim();
+    if (txt.startsWith("darktunnel://")) {
+      try {
+        let b = txt.slice("darktunnel://".length).replace(/-/g, "+").replace(/_/g, "/");
+        b += "=".repeat((-b.length % 4 + 4) % 4);
+        const bin = atob(b);
+        const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+        if (json && typeof json.name === "string" && json.name.trim()) return json.name.trim();
+      } catch { /* nom du fichier */ }
+    }
+    return fileName.replace(/\.(dark|npv|hc)$/i, "") || fileName;
+  }
+  // (1) Importer des fichiers .dark / .npv / .hc : lus en texte, gardés
+  // en localStorage seulement — jamais envoyés au serveur.
+  async function importConfigFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const added: ImportedFile[] = [];
+    for (const f of Array.from(files)) {
+      const m = f.name.match(/\.(dark|npv|hc)$/i);
+      if (!m) continue;
+      try {
+        const content = await f.text();
+        if (!content.trim()) continue;
+        added.push({ id: uid(), name: decodeImportedName(f.name, content), fileName: f.name, ext: m[1].toLowerCase() as "dark" | "npv" | "hc", content, createdAt: Date.now(), internetConfig: true });
+      } catch { /* fichier illisible, on passe au suivant */ }
+    }
+    if (added.length === 0) { say(t(lang, "importFilesNone")); return; }
+    setImportedFiles((prev) => [...added, ...prev]);
+    say(t(lang, "importFilesDone"));
+  }
+  // (9) Export complet : la liste .txt + chaque fichier importé
+  // (téléchargements séparés, sans mot de passe ni lien).
+  function exportOoredooFull() {
+    const works = accounts.filter((a) => a.worksOnOoredoo);
+    if (works.length === 0 && importedFiles.length === 0) { say(t(lang, "ooredooExportEmpty")); return; }
+    if (works.length > 0) exportOoredooList(true);
+    for (const f of importedFiles) download(f.fileName, f.content);
+    say(t(lang, "exportFullDone"));
+  }
+  // (4 + 11) Réglage optimal automatique : teste chaque host de la liste
+  // et remplit le SNI avec le plus rapide (jamais présenté comme vérifié).
+  async function autoSni() {
+    if (sniAutoBusy) return;
+    setSniAutoBusy(true); setSniAutoMsg(t(lang, "sniAutoTesting"));
+    const res = await testHosts(HOST_SNI_PRESETS);
+    const ok = res.filter((r) => r.ms !== null).sort((a, b) => (a.ms as number) - (b.ms as number));
+    if (ok.length === 0) setSniAutoMsg(t(lang, "sniAutoFail"));
+    else { setApiSni(ok[0].host); setSniPreset(ok[0].host); setSniAutoMsg(t(lang, "sniAutoDone").replace("{host}", ok[0].host)); }
+    setSniAutoBusy(false);
+  }
+  // (6) « Tester sur la puce » : marque le compte choisi comme
+  // « Ça marche sur Ooredoo » + « Config internet ».
+  function simMark() {
+    const acc = accounts.find((a) => a.id === simAccId) || accounts[0];
+    if (!acc) return;
+    patchAccount(acc.id, { worksOnOoredoo: true, internetConfig: true });
+    say(t(lang, "testOnSimMarked"));
+    setSimStep(0); setSimChecked(false);
   }
 
   async function sendViaBot(acc: SavedAccount) {
@@ -962,7 +1051,9 @@ export default function Home() {
 
   const expiring = accounts.filter((a) => !a.archived && daysLeft(a.expiresAt) <= 3);
   const ooredooAutoBest = rankOoredooTests(ooredooAuto)[0];
-  const ooredooManualBest = rankOoredooTests(ooredooManual).slice(0, 3);
+  // 1.3.0 : classement par vitesse réelle quand elle existe.
+  const ooredooSpeedMap = useMemo(() => speedByHost(ooredooSpeeds), [ooredooSpeeds]);
+  const ooredooManualBest = rankOoredooTestsWithSpeed(ooredooManual, ooredooSpeedMap).slice(0, 3);
   // 1.2.0 : meilleurs par protocole (d'après les derniers tests :
   // manuel, automatique du pays choisi, « Tout tester »).
   const ooredooTopProto = useMemo(() => {
@@ -971,8 +1062,8 @@ export default function Home() {
     for (const r of [...ooredooManual, ...ooredooAuto, ...ooredooAll]) {
       if (!seen.has(r.host)) { seen.add(r.host); all.push(r); }
     }
-    return groupTopByProtocol(all);
-  }, [ooredooManual, ooredooAuto, ooredooAll]);
+    return groupTopByProtocol(all, ooredooSpeedMap);
+  }, [ooredooManual, ooredooAuto, ooredooAll, ooredooSpeedMap]);
   // 1.2.0 : statut en direct du site original (quand il est chargé).
   const ooredooLiveByHost = useMemo(() => {
     const m = new Map<string, { online?: boolean; full?: boolean; slots?: number | null; ping?: number | null }>();
@@ -1000,6 +1091,17 @@ export default function Home() {
     }
     return [...last.entries()].slice(0, 8).map(([host, r]) => ({ host, count: counts.get(host) || 0, last: r }));
   }, [ooredooTests]);
+  // 1.3.0 : jours restants avant le renouvellement du forfait YouTube.
+  const youtubeRenewInfo = useMemo(() => {
+    if (!youtubeRenew) return null;
+    const m = youtubeRenew.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const target = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return { days: Math.max(0, Math.ceil((target.getTime() - today.getTime()) / 86400000)), at: target.getTime() };
+  }, [youtubeRenew]);
+  // 1.3.0 : compte choisi pour « Tester sur la puce ».
+  const simAccount = accounts.find((a) => a.id === simAccId) || accounts[0];
   // Bouton Assistant général : pistes d'aide, une par une.
   const GEN_TRACKS: { id: GenTrack; labelKey: string; steps: string[]; go: () => void }[] = [
     { id: "create", labelKey: "genAsstCreate", steps: ["genAsstCreateS1", "genAsstCreateS2", "genAsstCreateS3"], go: () => goTab("create") },
@@ -1007,6 +1109,7 @@ export default function Home() {
     { id: "apps", labelKey: "genAsstApps", steps: ["genAsstAppsS1", "genAsstAppsS2", "genAsstAppsS3"], go: () => { goTab("spaces"); setSpaceView("ooredoo"); } },
     { id: "ooredoo", labelKey: "genAsstOoredoo", steps: ["genAsstOoredooS1", "genAsstOoredooS2", "genAsstOoredooS3"], go: () => { goTab("spaces"); setSpaceView("ooredoo"); } },
     { id: "reminders", labelKey: "genAsstReminders", steps: ["genAsstRemindersS1", "genAsstRemindersS2", "genAsstRemindersS3"], go: () => goTab("settings") },
+    { id: "sni", labelKey: "genAsstSni", steps: ["genAsstSniS1", "genAsstSniS2", "genAsstSniS3"], go: () => { setRealMode(true); goTab("create"); } },
   ];
   const genTrack = GEN_TRACKS.find((x) => x.id === genAsstTrack) || null;
   const ooredooServers = useMemo(() => {
@@ -1189,7 +1292,7 @@ export default function Home() {
     lines.push(`- Choix réel actuel : fournisseur ${apiSite || "—"} / service ${apiService || "—"} / pays ${apiCountryObj ? countryLabel(apiCountryObj) : (apiCountry || "—")} / serveur n° ${apiServerIdx}`);
     lines.push(`- Dernier message de l'API du site : ${apiMsg || apiCatalogError || "aucun"}`);
     lines.push(`- Espaces personnalisés : ${spaces.length}${spaces.length ? " (" + spaces.map((s) => s.name).join(", ") + ")" : ""}`);
-    lines.push(`- Espace Ooredoo : ${accounts.filter((a) => a.worksOnOoredoo).length} compte(s) marqué(s) « Ça marche sur Ooredoo » — fournisseurs testés : ${OOREDOO_PROVIDER_NAMES.filter((n) => (ooredooProviders[n] || defaultProviderStatus(n)) !== "untested").length} / 9 — puce Ooredoo : ${ooredooSim ? `SIM ${ooredooSim}` : "non renseignée"} — tests Ooredoo gardés : ${ooredooTests.length}`);
+    lines.push(`- Espace Ooredoo : ${accounts.filter((a) => a.worksOnOoredoo).length} compte(s) marqué(s) « Ça marche sur Ooredoo » — ${accounts.filter((a) => a.internetConfig).length} « Config internet » — fournisseurs testés : ${OOREDOO_PROVIDER_NAMES.filter((n) => (ooredooProviders[n] || defaultProviderStatus(n)) !== "untested").length} / 9 — puce Ooredoo : ${ooredooSim ? `SIM ${ooredooSim}` : "non renseignée"} — forfait : ${ooredooPlan === "youtube" ? "YouTube seulement" : ooredooPlan === "full" ? "Internet complet" : "non renseigné"} — fichiers importés : ${importedFiles.length} — tests Ooredoo gardés : ${ooredooTests.length}`);
     lines.push(`- Messages du Canal : ${canal.length} (non lus : ${unreadCount})`);
     lines.push(`- Historique des comptes supprimés : ${history.length} entrée(s)`);
     lines.push(`- Envois Telegram enregistrés : ${sends.length}`);
@@ -1364,7 +1467,20 @@ export default function Home() {
                       </>
                     )}
                     <p className="field-label">{t(lang, "realSni")}</p>
-                    <input className="field" value={apiSni} onChange={(e) => setApiSni(e.target.value)} placeholder="ex. cdn.example.com" />
+                    <input className="field" value={apiSni} onChange={(e) => { setApiSni(e.target.value); setSniPreset(""); }} placeholder="ex. cdn.example.com" />
+                    <p className="field-label">{t(lang, "sniPreset")}</p>
+                    <div className="select-wrap">
+                      <select className="field" value={sniPreset} onChange={(e) => { const v = e.target.value; setSniPreset(v); if (v) setApiSni(v); }}>
+                        <option value="">{t(lang, "sniPresetCustom")}</option>
+                        {HOST_SNI_PRESETS.map((h) => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                    <p className="note">{t(lang, "sniPresetNote")}</p>
+                    <div className="row">
+                      <button className="small-btn" onClick={() => { setApiSni("www.youtube.com"); setSniPreset("www.youtube.com"); }}>▶ {t(lang, "sniYoutube")}</button>
+                      <button className="small-btn" disabled={sniAutoBusy} onClick={autoSni}>{sniAutoBusy ? t(lang, "sniAutoTesting") : `⚡ ${t(lang, "sniAuto")}`}</button>
+                    </div>
+                    {sniAutoMsg && <p className="note">{sniAutoMsg}</p>}
                     <div className="cta-sticky">
                       <button className="cta" disabled={!apiServerObj || apiBusy || apiListBusy} onClick={createRealAccount}>{apiBusy ? t(lang, "realCreating") : t(lang, "realCreateBtn")}</button>
                     </div>
@@ -1504,6 +1620,7 @@ export default function Home() {
             {spaceView === "ooredoo" && (
               <>
                 <p className="note">{t(lang, "ooredooNote")}</p>
+                {ooredooPlan === "youtube" && <p className="note">📺 {t(lang, "ooredooPlanTip")}</p>}
                 <h3>🤖 {t(lang, "ooredooAsstTitle")}</h3>
                 <div className="box">
                   {!ooAsstOpen ? (
@@ -1581,6 +1698,42 @@ export default function Home() {
                   )}
                   <p className="note muted" style={{ fontSize: 12 }}>{t(lang, "ooredooLimit")}</p>
                 </div>
+                <h3>📱 {t(lang, "testOnSim")}</h3>
+                <div className="box">
+                  <label>{t(lang, "testOnSimAccount")}</label>
+                  <div className="select-wrap">
+                    <select className="field" value={simAccId || (simAccount?.id || "")} onChange={(e) => setSimAccId(e.target.value)}>
+                      {accounts.map((a) => <option key={a.id} value={a.id}>{a.provider} — {a.protocol} — {a.country} • {a.serverHost}</option>)}
+                    </select>
+                  </div>
+                  {accounts.length === 0 ? <p className="note">{t(lang, "noAccount")}</p> : (
+                    <>
+                      <p className="note">{simStep === 0 ? t(lang, "testOnSimS1") : simStep === 1 ? t(lang, "testOnSimS2") : t(lang, "testOnSimS3")}</p>
+                      <div className="row">
+                        {simStep === 0 && <button className="primary" onClick={() => { setSimIpBefore(ooredooIp?.ip || ""); setSimStep(1); }}>{t(lang, "testOnSimWifiOff")}</button>}
+                        {simStep === 1 && <button className="primary" onClick={() => setSimStep(2)}>{t(lang, "testOnSimConnected")}</button>}
+                        {simStep === 2 && <button className="primary" disabled={ipBusy} onClick={async () => { await checkMyIp(); setSimChecked(true); }}>{ipBusy ? t(lang, "ooredooIpChecking") : t(lang, "testOnSimCheckIp")}</button>}
+                        {simStep > 0 && <button onClick={() => { setSimStep(0); setSimChecked(false); }}>{t(lang, "close")}</button>}
+                      </div>
+                      {simChecked && ooredooIp && (
+                        <>
+                          <p className="note">IP : {ooredooIp.ip}{ooredooIp.country ? ` — ${ooredooIp.country}` : ""}</p>
+                          <p className="note">{simIpBefore && ooredooIp.ip !== simIpBefore ? t(lang, "testOnSimIpChanged") : simIpBefore ? t(lang, "testOnSimIpSame") : t(lang, "testOnSimIpFirst")}</p>
+                          <div className="row">
+                            <button className="primary" onClick={simMark}>✅ {t(lang, "testOnSimMark")}</button>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+                <h3>📺 {t(lang, "youtubeRenew")}</h3>
+                <div className="box">
+                  {youtubeRenewInfo ? (
+                    <p className="note">{youtubeRenewInfo.days <= 0 ? t(lang, "youtubeRenewToday") : youtubeRenewInfo.days === 1 ? t(lang, "youtubeRenewSoon") : `${t(lang, "youtubeRenewOk")} ${fmtDate(youtubeRenewInfo.at)} — ${youtubeRenewInfo.days} ${t(lang, "youtubeRenewDays")}`}</p>
+                  ) : <p className="note">{t(lang, "youtubeRenewNone")}</p>}
+                  <p className="note muted" style={{ fontSize: 12 }}>{t(lang, "ooredooPlanTip")}</p>
+                </div>
                 <h3>🧪 {t(lang, "ooredooAllTest")}</h3>
                 <div className="box">
                   <p className="note">{t(lang, "ooredooAllTestNote")}</p>
@@ -1594,8 +1747,9 @@ export default function Home() {
                     <button className="primary" disabled={allBusy} onClick={runOoredooAll}>{allBusy ? t(lang, "ooredooAllTestTesting") : t(lang, "ooredooAllTestRun")}</button>
                   </div>
                   {ooredooAll.length > 0 && rankOoredooTests(ooredooAll).map((r, i) => (
-                    <p key={r.id} className="note">{i + 1}. {r.host} — {r.provider} • {r.protocol} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")}{typeof r.slots === "number" && r.slots ? ` — ${r.slots} ${t(lang, "ooredooPlaces")}` : ""}</p>
+                    <p key={r.id} className="note">{i + 1}. {r.host} — {r.provider} • {r.protocol} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")}{typeof r.slots === "number" && r.slots ? ` — ${r.slots} ${t(lang, "ooredooPlaces")}` : ""} — {r.network === "mobile" ? t(lang, "ooredooMobile") : r.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
                   ))}
+                  {ooredooAll.length > 0 && allWifiWarn && <p className="note">{t(lang, "wifiTestWarn")}</p>}
                 </div>
                 <h3>🏆 {t(lang, "ooredooTopProto")}</h3>
                 <div className="box">
@@ -1603,7 +1757,7 @@ export default function Home() {
                     <div key={fam}>
                       <p style={{ fontSize: 14 }}><b>{fam === "vless" ? "VLESS" : fam === "trojan" ? "Trojan" : "SSH"}</b></p>
                       {ooredooTopProto[fam].length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooTopProto[fam].map((r, i) => (
-                        <p key={r.id} className="note">{i + 1}. {r.host} — {r.country} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")}</p>
+                        <p key={r.id} className="note">{i + 1}. {r.host} — {r.country} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")} — {r.network === "mobile" ? t(lang, "ooredooMobile") : r.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}{ooredooSpeedMap.get(r.host) !== undefined ? ` — ⚡ ${ooredooSpeedMap.get(r.host)} Mbps` : ""}</p>
                       ))}
                     </div>
                   ))}
@@ -1665,6 +1819,17 @@ export default function Home() {
                     </select>
                   </div>
                   <p className="note">{t(lang, "ooredooSimNote")}</p>
+                  <label>{t(lang, "ooredooPlan")}</label>
+                  <div className="select-wrap">
+                    <select className="field" value={ooredooPlan} onChange={(e) => setOoredooPlan(e.target.value as OoredooDataPlan)}>
+                      <option value="">{t(lang, "ooredooPlanNone")}</option>
+                      <option value="youtube">{t(lang, "ooredooPlanYoutube")}</option>
+                      <option value="full">{t(lang, "ooredooPlanFull")}</option>
+                    </select>
+                  </div>
+                  {ooredooPlan === "youtube" && <p className="note">📺 {t(lang, "ooredooPlanTip")}</p>}
+                  <label>{t(lang, "youtubeRenew")}</label>
+                  <input type="date" className="field" value={youtubeRenew} onChange={(e) => setYoutubeRenew(e.target.value)} />
                 </div>
                 <h3>📲 {t(lang, "ooredooApps")}</h3>
                 {OOREDOO_APPS.map((app) => (
@@ -1686,6 +1851,24 @@ export default function Home() {
                     );
                   })}
                   <p className="note">Touche « Changer » pour passer de « Pas testé » à « Marche » puis « Ne marche pas ».</p>
+                </div>
+                <h3>📥 {t(lang, "importFiles")}</h3>
+                <div className="box">
+                  <p className="note">{t(lang, "importFilesNote")}</p>
+                  <label className="fileBtn">{t(lang, "importFilesPick")}
+                    <input type="file" accept=".dark,.npv,.hc" multiple hidden onChange={(e) => { importConfigFiles(e.target.files); e.target.value = ""; }} />
+                  </label>
+                  {importedFiles.length === 0 ? <p className="note">{t(lang, "importFilesNone")}</p> : importedFiles.map((f) => (
+                    <div key={f.id} className="box">
+                      <p style={{ fontSize: 14 }}><b>{f.name}</b> — .{f.ext} <span className="pill green">🌐 {t(lang, "internetConfig")}</span></p>
+                      <p className="note">{f.fileName} — {fmtDate(f.createdAt)}</p>
+                      <div className="btn-row">
+                        <button className="small-btn" onClick={() => download(f.fileName, f.content)}>⬇ {t(lang, "importFilesDownload")}</button>
+                        {f.ext === "dark" && <button className="small-btn" onClick={() => download(f.fileName, f.content)}>📲 {t(lang, "importFilesOpenDark")}</button>}
+                        <button className="small-btn" onClick={() => { if (confirm(`${t(lang, "importFilesDelete")} « ${f.name} » ?`)) setImportedFiles((prev) => prev.filter((x) => x.id !== f.id)); }}>🗑 {t(lang, "delete")}</button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
                 <h3>🕘 {t(lang, "ooredooHistory")}</h3>
                 {ooredooTests.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooTests.slice(0, 10).map((r) => (
@@ -1711,7 +1894,7 @@ export default function Home() {
                     <button className="primary" onClick={saveSpeed}>{t(lang, "ooredooSpeedSave")}</button>
                   </div>
                   {ooredooSpeeds.length === 0 ? <p className="note">{t(lang, "ooredooSpeedNone")}</p> : ooredooSpeeds.slice(0, 5).map((s) => (
-                    <p key={s.id} className="note">{fmtDateTime(s.at)} — {s.mbps} Mbps — {s.network === "mobile" ? t(lang, "ooredooMobile") : s.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
+                    <p key={s.id} className="note">{fmtDateTime(s.at)} — {s.mbps} Mbps{s.host ? ` — ${s.host}` : ""} — {s.network === "mobile" ? t(lang, "ooredooMobile") : s.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
                   ))}
                 </div>
                 <h3>🌍 {t(lang, "ooredooIp")}</h3>
@@ -1739,7 +1922,8 @@ export default function Home() {
                   )}
                 </div>
                 <div className="row">
-                  <button onClick={exportOoredooList}>⬇ {t(lang, "ooredooExport")}</button>
+                  <button onClick={() => exportOoredooList()}>⬇ {t(lang, "ooredooExport")}</button>
+                  <button onClick={exportOoredooFull}>⬇ {t(lang, "exportFull")}</button>
                 </div>
               </>
             )}
@@ -2185,6 +2369,7 @@ function AccountCard(props: {
         {" "}<span className="name">{acc.provider} — {acc.protocol}</span>
         {acc.real && <span className="pill green">✓ {t(lang, "realBadge")}</span>}
         {acc.worksOnOoredoo && <span className="pill green">📶 Ooredoo</span>}
+        {acc.internetConfig && <span className="pill green">🌐 {t(lang, "internetConfig")}</span>}
         <span className={pillClass}>{left} j</span>
       </div>
       <p className="card-sub">{acc.country} • {acc.serverHost}:{acc.port}{acc.tested ? (acc.testStatus === "works" ? " ✅ Ça marche" : acc.testStatus === "fails" ? " ❌ Ça ne marche pas" : " 🧪 Testé") : ""}</p>
@@ -2204,6 +2389,7 @@ function AccountCard(props: {
         <div className="detail-line">⏳ {left} {t(lang, "daysLeft")} — {t(lang, "expires")} : {fmtDate(acc.expiresAt)}</div>
         {qr && <p><img src={qr} alt="QR" width={220} /> <button className="small-btn" onClick={() => window.open(qr, "_blank")}>{t(lang, "qrFull")}</button></p>}
         <label><input type="checkbox" checked={!!acc.worksOnOoredoo} onChange={() => props.onPatch({ worksOnOoredoo: !acc.worksOnOoredoo })} style={{ width: "auto", minHeight: "auto", margin: 0 }} /> 📶 {t(lang, "worksOnOoredoo")}</label>
+        <label><input type="checkbox" checked={!!acc.internetConfig} onChange={() => props.onPatch({ internetConfig: !acc.internetConfig })} style={{ width: "auto", minHeight: "auto", margin: 0 }} /> 🌐 {t(lang, "internetConfigLabel")}</label>
         {props.ooredooTest && <p className="note">📶 {t(lang, "ooredooTestedOn")} {fmtDateTime(props.ooredooTest.at)} : {bestPing(props.ooredooTest) !== null ? `${bestPing(props.ooredooTest)} ms` : t(lang, "ooredooNoHttp")} — {props.ooredooTest.network === "mobile" ? t(lang, "ooredooMobile") : props.ooredooTest.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>}
         <label>📝 {t(lang, "note")}</label>
         <input value={acc.note} onChange={(e) => props.onPatch({ note: e.target.value })} placeholder={t(lang, "notePh")} />
