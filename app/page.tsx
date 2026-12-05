@@ -1360,7 +1360,7 @@ export default function Home() {
                 <p className="note">📶 {ooredooWorksCount} {t(lang, "ooredooCardWorks")}</p>
                 {ooredooNextExpiry && <p className="note">⏳ {t(lang, "ooredooCardNext")} : {ooredooNextExpiry.provider} — {ooredooNextExpiry.country} — {t(lang, "expires")} {fmtDate(ooredooNextExpiry.expiresAt)} ({daysLeft(ooredooNextExpiry.expiresAt)} j)</p>}
               </>)}
-              <button className="small-btn" onClick={() => { goTab("spaces"); setSpaceView("ooredoo"); }}>📶 {t(lang, "ooredooCardGo")}</button>
+              <button className="primary" onClick={() => { goTab("spaces"); setSpaceView("ooredoo"); }}>📶 {t(lang, "ooredooCardGo")}</button>
             </div>
             {!realMode && <p className="field-label">{t(lang, "provider")}</p>}
             {!realMode && (<>
@@ -1570,6 +1570,10 @@ export default function Home() {
           <section>
             <h2>📁 {t(lang, "spaces")}</h2>
             <div className="box">
+              <button className="primary" style={{ width: "100%" }} onClick={() => { setSpaceView("ooredoo"); setTimeout(() => document.getElementById("oo-space-top")?.scrollIntoView({ behavior: "smooth" }), 80); }}>{t(lang, "ooredooGoBtn")}</button>
+              <p className="note" style={{ marginTop: 6 }}>{t(lang, "ooredooGoNote")}</p>
+            </div>
+            <div className="box">
               <b>Créer mon espace</b>
               <div className="row">
                 <input value={newSpace} onChange={(e) => setNewSpace(e.target.value)} placeholder="Nom de l'espace — ex. Ooredoo, France, Pour le téléphone" />
@@ -1619,9 +1623,19 @@ export default function Home() {
             )}
             {spaceView === "ooredoo" && (
               <>
-                <p className="note">{t(lang, "ooredooNote")}</p>
+                <p className="note" id="oo-space-top">{t(lang, "ooredooNote")}</p>
                 {ooredooPlan === "youtube" && <p className="note">📺 {t(lang, "ooredooPlanTip")}</p>}
-                <h3>🤖 {t(lang, "ooredooAsstTitle")}</h3>
+                <div className="chip-row" style={{ margin: "10px 0" }}>
+                  <button className="chip" onClick={() => document.getElementById("oo-asst")?.scrollIntoView({ behavior: "smooth" })}>🤖 {t(lang, "ooredooAsstTitle")}</button>
+                  <button className="chip" onClick={() => document.getElementById("oo-test")?.scrollIntoView({ behavior: "smooth" })}>📶 {t(lang, "ooredooTest")}</button>
+                  <button className="chip" onClick={() => document.getElementById("oo-top")?.scrollIntoView({ behavior: "smooth" })}>🏆 {t(lang, "ooredooTopProto")}</button>
+                  <button className="chip" onClick={() => document.getElementById("oo-providers")?.scrollIntoView({ behavior: "smooth" })}>📶 {t(lang, "ooredooProviders")}</button>
+                  <button className="chip" onClick={() => document.getElementById("oo-apn")?.scrollIntoView({ behavior: "smooth" })}>📡 {t(lang, "ooredooApn")}</button>
+                  <button className="chip" onClick={() => document.getElementById("oo-apps")?.scrollIntoView({ behavior: "smooth" })}>📲 {t(lang, "ooredooApps")}</button>
+                  <button className="chip" onClick={() => document.getElementById("oo-settings")?.scrollIntoView({ behavior: "smooth" })}>📱 {t(lang, "ooredooSettings")}</button>
+                  <button className="chip" onClick={() => document.getElementById("oo-history")?.scrollIntoView({ behavior: "smooth" })}>🕘 {t(lang, "ooredooHistory")}</button>
+                </div>
+                <h3 id="oo-asst">🤖 {t(lang, "ooredooAsstTitle")}</h3>
                 <div className="box">
                   {!ooAsstOpen ? (
                     <>
@@ -1682,7 +1696,7 @@ export default function Home() {
                     </>
                   )}
                 </div>
-                <h3>📶 {t(lang, "ooredooTest")}</h3>
+                <h3 id="oo-test">📶 {t(lang, "ooredooTest")}</h3>
                 <div className="box">
                   <p className="note">{t(lang, "ooredooNetNote")}</p>
                   <div className="row">
@@ -1751,7 +1765,7 @@ export default function Home() {
                   ))}
                   {ooredooAll.length > 0 && allWifiWarn && <p className="note">{t(lang, "wifiTestWarn")}</p>}
                 </div>
-                <h3>🏆 {t(lang, "ooredooTopProto")}</h3>
+                <h3 id="oo-top">🏆 {t(lang, "ooredooTopProto")}</h3>
                 <div className="box">
                   {(["vless", "trojan", "ssh"] as const).map((fam) => (
                     <div key={fam}>
@@ -1762,7 +1776,7 @@ export default function Home() {
                     </div>
                   ))}
                 </div>
-                <h3>📶 {t(lang, "ooredooProviders")}</h3>
+                <h3 id="oo-providers">📶 {t(lang, "ooredooProviders")}</h3>
                 <div className="box">
                   {OOREDOO_PROVIDER_NAMES.map((name) => {
                     const st = ooredooProviders[name] || defaultProviderStatus(name);
@@ -1796,7 +1810,7 @@ export default function Home() {
                 {ooredooServers.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooServers.map((sv) => (
                   <p key={sv.host} className="note">{sv.host} — {sv.country} • {sv.protocol} ({sv.provider})</p>
                 ))}
-                <h3>📡 {t(lang, "ooredooApn")}</h3>
+                <h3 id="oo-apn">📡 {t(lang, "ooredooApn")}</h3>
                 <div className="box">
                   <p style={{ fontSize: 14 }}><b>{t(lang, "ooredooApnValue")}</b> <button className="small-btn" onClick={() => copy("internet", t(lang, "copied"))}>📋 {t(lang, "copyLink")}</button></p>
                   <p className="note">{t(lang, "ooredooApnHow")}</p>
@@ -1808,7 +1822,7 @@ export default function Home() {
                     </label>
                   ))}
                 </div>
-                <h3>📱 {t(lang, "ooredooSettings")}</h3>
+                <h3 id="oo-settings">📱 {t(lang, "ooredooSettings")}</h3>
                 <div className="box">
                   <label>{t(lang, "ooredooSim")}</label>
                   <div className="select-wrap">
@@ -1831,7 +1845,7 @@ export default function Home() {
                   <label>{t(lang, "youtubeRenew")}</label>
                   <input type="date" className="field" value={youtubeRenew} onChange={(e) => setYoutubeRenew(e.target.value)} />
                 </div>
-                <h3>📲 {t(lang, "ooredooApps")}</h3>
+                <h3 id="oo-apps">📲 {t(lang, "ooredooApps")}</h3>
                 {OOREDOO_APPS.map((app) => (
                   <div key={app.name} className="box">
                     <p style={{ fontSize: 14 }}><b>{app.name}</b> — {app.qrScan ? `✅ ${t(lang, "ooredooQrYes")}` : `❌ ${t(lang, "ooredooQrNo")}`}</p>
@@ -1870,7 +1884,7 @@ export default function Home() {
                     </div>
                   ))}
                 </div>
-                <h3>🕘 {t(lang, "ooredooHistory")}</h3>
+                <h3 id="oo-history">🕘 {t(lang, "ooredooHistory")}</h3>
                 {ooredooTests.length === 0 ? <p className="note">{t(lang, "ooredooNoTest")}</p> : ooredooTests.slice(0, 10).map((r) => (
                   <p key={r.id} className="note">{fmtDateTime(r.at)} — {r.host} — {bestPing(r) !== null ? `${bestPing(r)} ms` : t(lang, "ooredooNoHttp")} — {r.network === "mobile" ? t(lang, "ooredooMobile") : r.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>
                 ))}
