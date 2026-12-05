@@ -1950,8 +1950,8 @@ export default function Home() {
             {canalNoteOpen && <p className="note">⚠️ Limite honnête de Telegram : un bot ne peut pas relire l'ancien historique d'un canal. Les messages écrits avant — comme les « test MesconfigsKad » — ne peuvent pas être récupérés par le bot. Seuls les nouveaux messages postés dans le canal à partir de maintenant, et reçus par le bot, apparaissent ici (Telegram ne garde ces mises à jour qu'environ 24 h : actualise régulièrement). Pour tout retrouver de façon complète et fiable, « Mes comptes » et l'historique des envois restent la source de référence.</p>}
             <div className="row">
               <button className="primary" onClick={refreshCanal}>{t(lang, "refresh")}</button>
-              <button onClick={() => { if (confirm("Supprimer TOUS les messages du Canal ? Seule la copie dans l'application est supprimée.")) setCanal([]); }}>{t(lang, "deleteAll")} ({canal.length})</button>
-              <button disabled={canalSel.length === 0} onClick={() => { if (confirm(`Supprimer ${canalSel.length} message(s) sélectionné(s) ?`)) { setCanal((prev) => prev.filter((m) => !canalSel.includes(m.id))); setCanalSel([]); } }}>{t(lang, "deleteSel")} ({canalSel.length})</button>
+              <button onClick={() => { if (confirm("Supprimer TOUS les messages du Canal ? Seule la copie dans l'application est supprimée.")) { setCanal([]); fetch("/api/canal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "deleteAll" }) }).catch(() => {}); } }}>{t(lang, "deleteAll")} ({canal.length})</button>
+              <button disabled={canalSel.length === 0} onClick={() => { if (confirm(`Supprimer ${canalSel.length} message(s) sélectionné(s) ?`)) { setCanal((prev) => prev.filter((m) => !canalSel.includes(m.id))); fetch("/api/canal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete", ids: canalSel }) }).catch(() => {}); setCanalSel([]); } }}>{t(lang, "deleteSel")} ({canalSel.length})</button>
             </div>
             {canalMsg && <p className="note">{canalMsg}</p>}
             <h3>🤖 {t(lang, "asstTitle")}</h3>
