@@ -298,7 +298,7 @@ export default function Home() {
 
   useEffect(() => {
     if (result?.link) {
-      QRCode.toDataURL(result.link, { width: 640, margin: 1 }).then(setQr).catch(() => setQr(""));
+      QRCode.toDataURL(result.link, { width: 640, margin: 1, errorCorrectionLevel: "L" }).then(setQr).catch(() => setQr(""));
     } else setQr("");
   }, [result]);
 
@@ -1351,6 +1351,7 @@ export default function Home() {
                       </select>
                     </div>
                     {apiServers.length === 0 && !apiListBusy && <p>{t(lang, "realNoServer")}</p>}
+                    {apiServers.length === 0 && !apiListBusy && apiCountryObj && <p><button className="small-btn" onClick={() => loadApiServers(apiSite, apiService, apiCountryObj)}>{t(lang, "realRetryServers")}</button></p>}
                     <label className="field-label" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       <input type="checkbox" checked={apiAutoCreds} onChange={(e) => setApiAutoCreds(e.target.checked)} style={{ width: "auto", minHeight: "auto", margin: 0 }} /> {t(lang, "realAutoCreds")}
                     </label>
@@ -2166,12 +2167,12 @@ function AccountCard(props: {
   const [openQrFor, setOpenQrFor] = useState("");
   const showOpenQr = (appName: string) => {
     if (appName === "WireGuard") {
-      QRCode.toDataURL(acc.config, { width: 320, margin: 1 }).then((u) => { setOpenQr(u); setOpenQrFor(appName); }).catch(() => setOpenQr(""));
+      QRCode.toDataURL(acc.config, { width: 320, margin: 1, errorCorrectionLevel: "L" }).then((u) => { setOpenQr(u); setOpenQrFor(appName); }).catch(() => setOpenQr(""));
     } else if (qr) { setOpenQr(qr); setOpenQrFor(appName); }
   };
   useEffect(() => {
     if (acc.link && (acc.link.startsWith("vless://") || acc.link.startsWith("vmess://") || acc.link.startsWith("trojan://") || acc.link.startsWith("ss://"))) {
-      QRCode.toDataURL(acc.link, { width: 320, margin: 1 }).then(setQr).catch(() => setQr(""));
+      QRCode.toDataURL(acc.link, { width: 320, margin: 1, errorCorrectionLevel: "L" }).then(setQr).catch(() => setQr(""));
     } else setQr("");
   }, [acc.link]);
   const left = daysLeft(acc.expiresAt);
@@ -2201,7 +2202,7 @@ function AccountCard(props: {
         <div className="detail-line">{t(lang, "password")} : {props.showPass ? acc.password : "••••••••"} <button className="show-btn" onClick={props.onTogglePass}>{props.showPass ? t(lang, "hide") : t(lang, "show")}</button>
           {" "}<button className="show-btn" onClick={() => props.onCopy(acc.password, t(lang, "passCopied"))}>{t(lang, "copyPass")}</button></div>
         <div className="detail-line">⏳ {left} {t(lang, "daysLeft")} — {t(lang, "expires")} : {fmtDate(acc.expiresAt)}</div>
-        {qr && <p><img src={qr} alt="QR" width={160} /> <button className="small-btn" onClick={() => window.open(qr, "_blank")}>{t(lang, "qrFull")}</button></p>}
+        {qr && <p><img src={qr} alt="QR" width={220} /> <button className="small-btn" onClick={() => window.open(qr, "_blank")}>{t(lang, "qrFull")}</button></p>}
         <label><input type="checkbox" checked={!!acc.worksOnOoredoo} onChange={() => props.onPatch({ worksOnOoredoo: !acc.worksOnOoredoo })} style={{ width: "auto", minHeight: "auto", margin: 0 }} /> 📶 {t(lang, "worksOnOoredoo")}</label>
         {props.ooredooTest && <p className="note">📶 {t(lang, "ooredooTestedOn")} {fmtDateTime(props.ooredooTest.at)} : {bestPing(props.ooredooTest) !== null ? `${bestPing(props.ooredooTest)} ms` : t(lang, "ooredooNoHttp")} — {props.ooredooTest.network === "mobile" ? t(lang, "ooredooMobile") : props.ooredooTest.network === "wifi" ? t(lang, "ooredooWifi") : t(lang, "ooredooUnknownNet")}</p>}
         <label>📝 {t(lang, "note")}</label>
@@ -2234,7 +2235,7 @@ function AccountCard(props: {
               </div>
             );
           })}
-          {openQr && <p><img src={openQr} alt="QR" width={160} /> <button className="small-btn" onClick={() => window.open(openQr, "_blank")}>{t(lang, "qrFull")}</button><br /><span className="note">{t(lang, "openInQrInstr").replace("{app}", openQrFor)}</span></p>}
+          {openQr && <p><img src={openQr} alt="QR" width={220} /> <button className="small-btn" onClick={() => window.open(openQr, "_blank")}>{t(lang, "qrFull")}</button><br /><span className="note">{t(lang, "openInQrInstr").replace("{app}", openQrFor)}</span></p>}
         </details>
         <details><summary>🧪 {t(lang, "guidePhone")}</summary>
           <ol className="note">
