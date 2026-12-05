@@ -34,6 +34,10 @@ export async function POST(req: NextRequest) {
     await sql`UPDATE channel_sources SET enabled = ${Boolean(body.enabled)} WHERE id = ${body.id}`;
     return NextResponse.json({ ok: true });
   }
+  if (body.action === "rename" && body.id && body.name) {
+    await sql`UPDATE channel_sources SET name = ${body.name} WHERE id = ${body.id}`;
+    return NextResponse.json({ ok: true });
+  }
   if (body.name && body.chatId) {
     const id = `src-${Date.now().toString(36)}`;
     const chatId = normalizeChatId(body.chatId);

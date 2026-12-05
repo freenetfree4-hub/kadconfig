@@ -112,6 +112,18 @@ export default function Home() {
   const [newSourceId, setNewSourceId] = useState("");
   const [openMsgs, setOpenMsgs] = useState<Record<number, boolean>>({});
 
+  // --- Assistant Sources (Canal) : guide une question à la fois ---
+  type AsstStep = "idle" | "askBot" | "askLink" | "resolved" | "tested" | "done";
+  const [asstOpen, setAsstOpen] = useState(false);
+  const [asstStep, setAsstStep] = useState<AsstStep>("idle");
+  const [asstInput, setAsstInput] = useState("");
+  const [asstBusy, setAsstBusy] = useState(false);
+  const [asstMsg, setAsstMsg] = useState("");
+  const [asstResolved, setAsstResolved] = useState<{ id: string; title: string; type: string; botIsMember: boolean; botStatus: string | null } | null>(null);
+  const [asstManual, setAsstManual] = useState(false);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+
   // --- réglages ---
   const [settings, setSettings] = useState({ channelName: "MesconfigsKad", chatId: "-1005771383158", dnd: false, reminderHour: 9 });
   const [siteToken, setSiteToken] = useState("");
@@ -762,6 +774,58 @@ export default function Home() {
     } catch { logError("Lecture du canal : pas de réponse du serveur."); setCanalMsg("✗ Lecture impossible : pas de réponse du serveur."); }
   }
 
+  // ---------- Assistant Sources : ajout guidé d'une chaîne ----------
+  const asstReset = () => { setAsstStep("idle"); setAsstInput(""); setAsstMsg(""); setAsstResolved(null); setAsstManual(false); };
+  async function asstVerify() {
+    const v = asstInput.trim();
+    if (!v || asstBusy) return;
+    setAsstBusy(true); setAsstMsg("");
+    try {
+      const r = await fetch("/api/canal/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: v }) });
+      const d = await r.json();
+      if (!d.ok) { setAsstMsg(d.error || t(lang, "asstNotFound")); setAsstBusy(false); return; }
+      setAsstResolved({ id: String(d.chat.id), title: d.chat.title || v, type: d.chat.type || "", botIsMember: !!d.botIsMember, botStatus: d.botStatus || null });
+      setAsstMsg(d.message || "");
+      setAsstStep("resolved");
+    } catch { setAsstMsg("Test impossible : pas de réponse du serveur."); }
+    setAsstBusy(false);
+  }
+  async function asstTest() {
+    if (!asstResolved || asstBusy) return;
+    setAsstBusy(true);
+    try {
+      const r = await fetch("/api/sources/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: asstResolved.id }) });
+      const d = await r.json();
+      if (!d.ok) { setAsstMsg(d.error || "Test impossible."); setAsstBusy(false); return; }
+      setAsstResolved((prev) => prev ? { ...prev, botIsMember: !!d.botIsMember, botStatus: d.botStatus || prev.botStatus } : prev);
+      setAsstMsg(d.message || "");
+      setAsstStep("tested");
+    } catch { setAsstMsg("Test impossible : pas de réponse du serveur."); }
+    setAsstBusy(false);
+  }
+  async function asstAdd() {
+    if (!asstResolved) return;
+    const s: ChannelSource = { id: uid(), name: asstResolved.title, chatId: asstResolved.id, isDefault: false, enabled: true, createdAt: Date.now() };
+    setSources((prev) => [...prev, s]);
+    try {
+      const r = await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s.name, chatId: s.chatId }) });
+      const d = await r.json(); if (!d.ok) say(d.error || "Source ajoutée localement seulement.");
+    } catch { /* ajout local */ }
+    setAsstStep("done");
+  }
+  async function renameSource(id: string, name: string) {
+    setSources((prev) => prev.map((s) => s.id === id ? { ...s, name } : s));
+    try { await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rename", id, name }) }); } catch { /* local */ }
+  }
+  async function toggleSource(id: string, enabled: boolean) {
+    setSources((prev) => prev.map((s) => s.id === id ? { ...s, enabled } : s));
+    try { await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle", id, enabled }) }); } catch { /* local */ }
+  }
+  async function deleteSource(id: string) {
+    setSources((prev) => prev.filter((x) => x.id !== id));
+    try { await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete", id }) }); } catch { /* local */ }
+  }
+
   const visibleAccounts = useMemo(() => {
     const q = accSearch.trim().toLowerCase();
     if (!q) return accounts;
@@ -1361,34 +1425,102 @@ export default function Home() {
               <button disabled={canalSel.length === 0} onClick={() => { if (confirm(`Supprimer ${canalSel.length} message(s) sélectionné(s) ?`)) { setCanal((prev) => prev.filter((m) => !canalSel.includes(m.id))); setCanalSel([]); } }}>{t(lang, "deleteSel")} ({canalSel.length})</button>
             </div>
             {canalMsg && <p className="note">{canalMsg}</p>}
-            <h3>{t(lang, "sources")}</h3>
-            <p className="note">MesconfigsKad est la source par défaut. Pour ajouter un autre échange que tu suis, ajoute d'abord @kad777bot dedans (administrateur dans un canal, membre ou administrateur dans un groupe), puis ajoute la source ici et teste-la.</p>
+            <h3>🤖 {t(lang, "asstTitle")}</h3>
             <div className="box">
-              <b>➕ {t(lang, "addSource")}</b>
-              <input value={newSourceName} onChange={(e) => setNewSourceName(e.target.value)} placeholder={t(lang, "sourceName")} />
-              <input value={newSourceId} onChange={(e) => setNewSourceId(e.target.value)} placeholder={t(lang, "sourceId")} />
-              <p className="note">{t(lang, "sourceIdHint")}</p>
-              <button onClick={async () => {
-                if (!newSourceName.trim() || !newSourceId.trim()) return;
-                const s: ChannelSource = { id: uid(), name: newSourceName.trim(), chatId: newSourceId.trim(), isDefault: false, enabled: true, createdAt: Date.now() };
-                setSources((prev) => [...prev, s]);
-                try {
-                  const r = await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s.name, chatId: s.chatId }) });
-                  const d = await r.json(); if (!d.ok) say(d.error || "Source ajoutée localement seulement.");
-                } catch { /* ajout local */ }
-                setNewSourceName(""); setNewSourceId(""); say("Source ajoutée ✓");
-              }}>{t(lang, "addSource")}</button>
+              {!asstOpen ? (
+                <>
+                  <p className="note">{t(lang, "asstHello")}</p>
+                  <button className="primary" onClick={() => { setAsstOpen(true); setAsstStep("askBot"); }}>{t(lang, "asstStart")}</button>
+                </>
+              ) : (
+                <>
+                  {asstStep === "askBot" && (
+                    <>
+                      <p><b>🤖 {t(lang, "asstStep1")}</b></p>
+                      <div className="btn-row">
+                        <button className="primary" onClick={() => setAsstStep("askLink")}>{t(lang, "asstDoneBot")}</button>
+                        <button onClick={() => { setAsstOpen(false); asstReset(); }}>{t(lang, "close")}</button>
+                      </div>
+                    </>
+                  )}
+                  {asstStep === "askLink" && (
+                    <>
+                      <p><b>🤖 {t(lang, "asstStep2")}</b></p>
+                      <input value={asstInput} onChange={(e) => setAsstInput(e.target.value)} placeholder="t.me/... ou @..." />
+                      {asstMsg && <p className="note">{asstMsg}</p>}
+                      <div className="btn-row">
+                        <button className="primary" disabled={asstBusy || !asstInput.trim()} onClick={asstVerify}>{asstBusy ? t(lang, "asstResolving") : t(lang, "asstVerify")}</button>
+                        <button className="small-btn" onClick={() => setAsstManual((v) => !v)}>{t(lang, "asstManualLink")}</button>
+                      </div>
+                      {asstManual && (
+                        <div className="box">
+                          <b>➕ {t(lang, "addSource")}</b>
+                          <input value={newSourceName} onChange={(e) => setNewSourceName(e.target.value)} placeholder={t(lang, "sourceName")} />
+                          <input value={newSourceId} onChange={(e) => setNewSourceId(e.target.value)} placeholder={t(lang, "sourceId")} />
+                          <p className="note">{t(lang, "sourceIdHint")}</p>
+                          <button onClick={async () => {
+                            if (!newSourceName.trim() || !newSourceId.trim()) return;
+                            const s: ChannelSource = { id: uid(), name: newSourceName.trim(), chatId: newSourceId.trim(), isDefault: false, enabled: true, createdAt: Date.now() };
+                            setSources((prev) => [...prev, s]);
+                            try {
+                              const r = await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s.name, chatId: s.chatId }) });
+                              const d = await r.json(); if (!d.ok) say(d.error || "Source ajoutée localement seulement.");
+                            } catch { /* ajout local */ }
+                            setNewSourceName(""); setNewSourceId(""); setAsstManual(false); say("Source ajoutée ✓");
+                          }}>{t(lang, "addSource")}</button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {(asstStep === "resolved" || asstStep === "tested") && asstResolved && (
+                    <>
+                      <p><b>🤖 {t(lang, "asstFound")} {asstResolved.title}</b></p>
+                      <p className="note">{asstResolved.botIsMember ? `✅ ${t(lang, "asstBotIn")}` : `❌ ${t(lang, "asstBotNotIn")}`}</p>
+                      {asstMsg && <p className="note">{asstMsg}</p>}
+                      <div className="btn-row">
+                        {asstStep === "resolved" && asstResolved.botIsMember && <button className="primary" disabled={asstBusy} onClick={asstTest}>{asstBusy ? t(lang, "asstTesting") : t(lang, "asstTest")}</button>}
+                        {asstStep === "resolved" && !asstResolved.botIsMember && <button className="primary" disabled={asstBusy} onClick={asstVerify}>{asstBusy ? t(lang, "asstResolving") : t(lang, "asstRetry")}</button>}
+                        {asstStep === "tested" && <button className="primary" onClick={asstAdd}>{t(lang, "asstAdd")}</button>}
+                        <button onClick={() => setAsstStep("askLink")}>← {t(lang, "asstBack")}</button>
+                      </div>
+                    </>
+                  )}
+                  {asstStep === "done" && (
+                    <>
+                      <p><b>🤖 {t(lang, "asstAdded")}</b></p>
+                      <div className="btn-row">
+                        <button className="primary" onClick={asstReset}>{t(lang, "asstAgain")}</button>
+                        <button onClick={() => { setAsstOpen(false); asstReset(); }}>{t(lang, "close")}</button>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
             </div>
+            <h3>{t(lang, "mySources")}</h3>
             {[{ id: "default", name: settings.channelName, chatId: settings.chatId, isDefault: true, enabled: true, createdAt: 0 }, ...sources].map((s) => (
-              <p key={s.id} className="note">🟢 {s.name} {s.isDefault ? "(Par défaut)" : ""} — {canal.filter((m) => (s.isDefault ? m.sourceId === "default" || m.sourceName === s.name : m.sourceId === s.id)).length} élément(s)
-                {" "}<button className="small-btn" onClick={async () => {
-                  try {
-                    const r = await fetch("/api/sources/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: s.chatId }) });
-                    const d = await r.json(); say(d.ok ? `${d.chat?.title || s.name} [${d.chat?.type}, id ${d.chat?.id}] — ${d.message}` : `✗ ${d.error || "Test impossible."}`);
-                  } catch { say("Test impossible : pas de réponse du serveur."); }
-                }}>{t(lang, "testSource")}</button>
-                {!s.isDefault && <button className="small-btn" onClick={() => setSources((prev) => prev.filter((x) => x.id !== s.id))}>✕</button>}
-              </p>
+              <div key={s.id} className="box">
+                <p style={{ fontSize: 14 }}><b>{s.name}</b> {s.isDefault ? "(Par défaut)" : ""} — {canal.filter((m) => (s.isDefault ? m.sourceId === "default" || m.sourceName === s.name : m.sourceId === s.id)).length} élément(s) — {s.enabled ? `🟢 ${t(lang, "srcEnabled")}` : `⚪ ${t(lang, "srcDisabled")}`}</p>
+                {renameId === s.id ? (
+                  <div className="row">
+                    <input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} />
+                    <button className="primary" onClick={() => { if (renameValue.trim()) renameSource(s.id, renameValue.trim()); setRenameId(null); }}>{t(lang, "srcSave")}</button>
+                    <button onClick={() => setRenameId(null)}>{t(lang, "srcCancel")}</button>
+                  </div>
+                ) : (
+                  <div className="btn-row">
+                    <button className="small-btn" onClick={async () => {
+                      try {
+                        const r = await fetch("/api/sources/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: s.chatId }) });
+                        const d = await r.json(); say(d.ok ? `${d.chat?.title || s.name} [${d.chat?.type}, id ${d.chat?.id}] — ${d.message}` : `✗ ${d.error || "Test impossible."}`);
+                      } catch { say("Test impossible : pas de réponse du serveur."); }
+                    }}>{t(lang, "testSource")}</button>
+                    {!s.isDefault && <button className="small-btn" onClick={() => { setRenameId(s.id); setRenameValue(s.name); }}>{t(lang, "srcRename")}</button>}
+                    {!s.isDefault && <button className="small-btn" onClick={() => toggleSource(s.id, !s.enabled)}>{s.enabled ? t(lang, "srcDisable") : t(lang, "srcEnable")}</button>}
+                    {!s.isDefault && <button className="small-btn" onClick={() => { if (confirm(`Supprimer la source « ${s.name} » ?`)) deleteSource(s.id); }}>✕ {t(lang, "delete")}</button>}
+                  </div>
+                )}
+              </div>
             ))}
             <div className="chip-row">
               {(["all", "accounts", "infos", "unread", "read", "today", "yesterday", "week", "older"] as const).map((v) => (
